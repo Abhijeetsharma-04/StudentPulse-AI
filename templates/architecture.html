@@ -13,7 +13,7 @@
 <section class="card live-architecture-card" data-reveal>
   <div class="card-top"><div><span class="eyebrow">LIVE REQUEST FLOW</span><h2>How your data moves</h2></div><a class="subtle-link" href="{{ url_for('main.api_docs') }}">Explore the API <span aria-hidden="true">&rarr;</span></a></div>
   <div class="architecture-flow-scroll">
-    <div class="architecture-flow" role="img" aria-label="The student workspace sends a same-origin request to Flask routes, Python services read or calculate account data in SQLite, and optional AI requests go to a configured provider.">
+    <div class="architecture-flow" role="img" aria-label="The student workspace sends a same-origin request to Flask routes, Python services read or calculate account data in SQLite or PostgreSQL, and optional provider-backed requests go to a configured endpoint.">
       <div class="flow-node flow-browser"><span>01 / INPUT</span><strong>Student workspace</strong><small>Signed-in browser</small></div>
       <svg class="architecture-flow-lines" viewBox="0 0 1040 190" aria-hidden="true" focusable="false">
         <path class="flow-line primary-flow" d="M164 93 H264 M414 93 H514 M664 93 H764" />
@@ -23,11 +23,11 @@
       </svg>
       <div class="flow-node flow-api"><span>02 / ROUTES</span><strong>Flask API</strong><small>Session + CSRF checks</small></div>
       <div class="flow-node flow-services"><span>03 / LOGIC</span><strong>Python services</strong><small>Readiness + proof map</small></div>
-      <div class="flow-node flow-database"><span>04 / STORAGE</span><strong>SQLite</strong><small>Account-scoped records</small></div>
+      <div class="flow-node flow-database"><span>04 / STORAGE</span><strong>SQLite / PostgreSQL</strong><small>Account-scoped records</small></div>
       <div class="flow-node flow-ai"><span>OPTIONAL</span><strong>AI provider</strong><small>Server-side API key</small></div>
     </div>
   </div>
-  <div class="architecture-flow-legend"><span><i class="legend-core"></i>Core request</span><span><i class="legend-ai"></i>Optional AI request</span><small>AI is off until a provider key is configured.</small></div>
+  <div class="architecture-flow-legend"><span><i class="legend-core"></i>Core request</span><span><i class="legend-ai"></i>Optional provider request</span><small>Provider-backed features are unavailable until a key is configured; Career Advisor remains rules-based.</small></div>
 </section>
 
 <section class="card architecture-card">
@@ -37,7 +37,7 @@
   </div>
   <figure class="architecture-image-scroll">
     <img class="architecture-export" src="{{ url_for('static', filename='images/architecture-context.svg') }}" alt="Level 0 data-flow diagram showing Student, StudentPulse AI, an optional compatible AI API, and student-opened learning resource links." decoding="async">
-    <figcaption>SQLite and internal services are intentionally hidden inside the single StudentPulse AI process at Level 0. The learning-resource arrow represents links opened by the student, not a provider API call.</figcaption>
+    <figcaption>The database and internal services are intentionally hidden inside the single StudentPulse AI process at Level 0. The learning-resource arrow represents links opened by the student, not a provider API call.</figcaption>
   </figure>
 </section>
 
@@ -47,7 +47,7 @@
     <a class="subtle-link" href="{{ url_for('static', filename='images/architecture-internal.svg') }}" download>Download SVG ↗</a>
   </div>
   <figure class="architecture-image-scroll">
-    <img class="architecture-export" src="{{ url_for('static', filename='images/architecture-internal.svg') }}" alt="Internal architecture showing the student browser, Flask routes, implemented profile, skill, task, portfolio and analytics services, SQLite, and optional AI endpoint." loading="lazy" decoding="async">
+    <img class="architecture-export" src="{{ url_for('static', filename='images/architecture-internal.svg') }}" alt="Internal architecture showing the student browser, Flask routes, implemented profile, skill, task, portfolio and analytics services, SQLite or PostgreSQL, and optional provider endpoint." loading="lazy" decoding="async">
     <figcaption>The dashed future-scope panel is not implemented. The current readiness and recommendation engine is deterministic Python logic, not a trained machine-learning model.</figcaption>
   </figure>
 </section>
@@ -56,7 +56,7 @@
   <article class="card">
     <span class="eyebrow">CURRENT RELEASE</span>
     <h2>What is implemented</h2>
-    <p>Flask handles signed-in routes, validation, and account-scoped SQLite operations. Python calculates role-skill readiness, assessment trends, activity aggregates, and text-based portfolio signals. Read-only REST v1 endpoints expose account-scoped summaries; the OpenAPI 3.1 spec is public. The optional AI provider can return chat guidance, validated growth tasks, and opt-in analytics explanations when a server key is configured.</p>
+    <p>Flask handles signed-in routes, validation, and account-scoped SQLite or PostgreSQL operations. Python calculates role-skill readiness, assessment trends, activity aggregates, and text-based portfolio signals. Read-only REST v1 endpoints expose account-scoped summaries; the OpenAPI 3.1 spec is public. Career Advisor guidance is rules-based. Separate provider-backed features can generate growth plans, analytics explanations, and mock-interview content when a server key is configured.</p>
   </article>
   <article class="card">
     <span class="eyebrow">INTEGRATION BOUNDARIES</span>

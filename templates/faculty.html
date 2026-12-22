@@ -18,7 +18,7 @@
   <div class="kpi-cell">
     <span class="eyebrow">TOTAL STUDENTS</span>
     <strong class="tabular">{{ cohort.total_students }}</strong>
-    <small>Registered student accounts</small>
+    <small>Assigned student accounts</small>
   </div>
   <div class="kpi-cell">
     <span class="eyebrow">AVG READINESS</span>
@@ -43,7 +43,11 @@
     <div class="card-top">
       <div><span class="eyebrow">CLASS-WISE ANALYTICS</span><h2>Readiness distribution</h2></div>
     </div>
-    <div class="chart-wrap"><canvas id="cohortReadinessChart" aria-label="Cohort readiness distribution"></canvas></div>
+    {% if cohort.students %}
+      <div class="chart-wrap"><canvas id="cohortReadinessChart" aria-label="Cohort readiness distribution"></canvas></div>
+    {% else %}
+      <div class="empty-state"><p>Assign students to view the cohort readiness distribution.</p></div>
+    {% endif %}
   </article>
 
   <article class="card chart-card">
@@ -105,7 +109,7 @@
   <div class="section-heading">
     <div>
       <span class="eyebrow">STUDENT DIRECTORY</span>
-      <h2>All students</h2>
+      <h2>Assigned students</h2>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
       <div class="filter-pills" role="group" aria-label="Filter student status">
@@ -154,7 +158,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="8" class="muted" style="text-align:center;padding:28px;">No student accounts registered yet.</td></tr>
+        <tr><td colspan="8" class="muted" style="text-align:center;padding:28px;">No student accounts are assigned to your faculty account yet. Ask an administrator to assign students.</td></tr>
         {% endfor %}
         <tr data-filter-empty hidden><td colspan="8" class="muted" style="text-align:center;padding:24px;">No students match the current filter.</td></tr>
       </tbody>

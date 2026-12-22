@@ -103,7 +103,7 @@
 
     <article class="card">
       <div class="card-top">
-        <div><span class="eyebrow">SMART INTERVENTION ENGINE</span><h2>Prioritized diagnostics</h2></div>
+        <div><span class="eyebrow">RULE-BASED INTERVENTION ENGINE</span><h2>Prioritized diagnostics</h2></div>
         <span class="badge badge-amber">{{ data.interventions|length }} active</span>
       </div>
       {% if data.interventions %}
@@ -126,13 +126,13 @@
     <article class="card">
       <div class="card-top">
         <div><span class="eyebrow">OPTIONAL AI ANALYSIS</span><h2>Explain these signals</h2></div>
-        <span class="source-tag">AI Coach</span>
+        <span class="source-tag">AI Insight</span>
       </div>
-      <p class="muted" style="font-size:13px;margin-bottom:14px;">Get a grounded explanation of your role alignment, assessment signals, and next best action. Account PII is excluded.</p>
+      <p class="muted" style="font-size:13px;margin-bottom:14px;">When configured, the AI provider returns three evidence-grounded observations from limited role-alignment, assessment, and task-progress data. This explanation is separate from the deterministic analytics above.</p>
       {% if ai_configured %}
         <button class="button button-ai" id="generateAnalyticsInsight" type="button">Generate insights &rarr;</button>
       {% else %}
-        <a class="button button-ai" href="{{ url_for('main.ai_coach') }}">Set up AI Coach &rarr;</a>
+        <p class="muted" style="font-size:12.5px;margin-top:8px;">Provider-generated insights are unavailable without <code>AI_API_KEY</code>; the saved-data charts and rules-based diagnostics still work.</p>
       {% endif %}
       <div id="analyticsAiSkeleton" hidden style="margin-top:14px;">
         <div class="skeleton skeleton-line"></div>

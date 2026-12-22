@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1200" viewBox="0 0 1800 1200" role="img" aria-labelledby="title desc">
   <title id="title">StudentPulse AI Internal System Architecture</title>
-  <desc id="desc">A student uses a browser frontend that communicates with Flask routes. Implemented services handle authentication, profiles, career readiness, growth tasks, portfolio evidence and analytics, and save data to SQLite. An optional AI Coach uses an OpenAI-compatible endpoint. Learning resources are browser links only. Predictive ML, resume analysis, quizzes and LMS APIs are shown as not implemented.</desc>
+  <desc id="desc">A student uses a browser frontend that communicates with Flask routes. Implemented services handle authentication, profiles, rules-based Career Advisor guidance, growth tasks, portfolio evidence and analytics, and save account-scoped data to SQLite or PostgreSQL. Faculty access to student records requires explicit assignments. Separate optional growth-plan, analytics, and interview features use an OpenAI-compatible endpoint. Learning resources are browser links only. Predictive ML, resume analysis, quizzes and LMS APIs are shown as not implemented.</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#08121e"/><stop offset="1" stop-color="#0d1d2b"/></linearGradient>
     <linearGradient id="backend-fill" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#11313a"/><stop offset="1" stop-color="#14293b"/></linearGradient>
@@ -44,11 +44,11 @@
   <circle cx="1640" cy="100" r="230" fill="#7658dd" opacity=".045"/>
   <text class="eyebrow" x="65" y="62">STUDENTPULSE AI · IMPLEMENTED RELEASE</text>
   <text class="title" x="65" y="110">Internal System Architecture</text>
-  <text class="subtitle" x="65" y="142">Server-rendered Flask application · Python services · account-scoped SQLite data</text>
+  <text class="subtitle" x="65" y="142">Server-rendered Flask application · Python services · account-scoped SQLite / PostgreSQL data</text>
 
   <rect class="boundary" x="625" y="190" width="950" height="825" rx="24"/>
   <rect x="660" y="174" width="338" height="34" rx="17" fill="#0b1825"/>
-  <text class="boundary-title" x="680" y="197">FLASK APPLICATION + SQLITE BOUNDARY</text>
+  <text class="boundary-title" x="680" y="197">FLASK APPLICATION + DATABASE BOUNDARY</text>
 
   <path class="flow" d="M270 443 H330" marker-start="url(#arrow-teal-start)"/>
   <path class="flow" d="M580 443 H835 V344 H900" marker-start="url(#arrow-teal-start)"/>
@@ -78,7 +78,7 @@
     <text class="node-title" x="455" y="429" text-anchor="middle">Frontend</text>
     <text class="body" x="455" y="455" text-anchor="middle">Jinja HTML · CSS · JavaScript</text>
     <text class="body" x="455" y="478" text-anchor="middle">Chart.js analytics charts</text>
-    <text class="small" x="455" y="503" text-anchor="middle">Server-rendered pages + AI chat UI</text>
+    <text class="small" x="455" y="503" text-anchor="middle">Server-rendered pages + Career Advisor UI</text>
   </g>
 
   <g filter="url(#shadow)">
@@ -86,7 +86,7 @@
     <text class="kicker" x="1125" y="284" text-anchor="middle">APPLICATION ENTRY &amp; ROUTING</text>
     <text class="node-title" x="1125" y="321" text-anchor="middle">Flask backend / routes</text>
     <text class="body" x="1125" y="349" text-anchor="middle">Validation · CSRF · signed sessions · ownership checks</text>
-    <text class="body" x="1125" y="375" text-anchor="middle">HTML routes + JSON AI endpoints</text>
+    <text class="body" x="1125" y="375" text-anchor="middle">HTML routes + protected JSON endpoints</text>
   </g>
 
   <rect x="675" y="454" width="850" height="375" rx="18" fill="#0c1a28" stroke="#30495b" stroke-width="1.5"/>
@@ -100,7 +100,7 @@
   </g>
   <g filter="url(#shadow)">
     <rect class="module" x="1110" y="495" width="390" height="94" rx="13"/>
-    <text class="module-title" x="1134" y="525">Career &amp; skill-gap analysis</text>
+    <text class="module-title" x="1134" y="525">Career Advisor &amp; skill-gap analysis</text>
     <text class="body" x="1134" y="550">Role targets · readiness score · gap priority</text>
     <text class="muted" x="1134" y="572">Deterministic rules; not predictive ML</text>
   </g>
@@ -125,16 +125,16 @@
   <g filter="url(#shadow)">
     <rect class="external" x="1110" y="711" width="390" height="94" rx="13"/>
     <text class="purple-kicker" x="1134" y="739">OPTIONAL · SERVER-SIDE KEY</text>
-    <text class="module-title" x="1134" y="761">AI Career Coach</text>
-    <text class="muted" x="1134" y="784">Chat guidance · validated AI growth tasks</text>
+    <text class="module-title" x="1134" y="761">Provider-backed AI features</text>
+    <text class="muted" x="1134" y="784">Growth plans · analytics · mock interviews</text>
   </g>
 
   <g filter="url(#shadow)">
     <rect class="database" x="850" y="870" width="550" height="112" rx="17"/>
     <path d="M884 906c0-7 19-13 42-13s42 6 42 13-19 13-42 13-42-6-42-13zm0 0v34c0 7 19 13 42 13s42-6 42-13v-34m-84 17c0 7 19 13 42 13s42-6 42-13" class="icon"/>
-    <text class="node-title" x="1015" y="911">SQLite database</text>
-    <text class="body" x="1015" y="938">users · profiles · role_skills · skills · projects</text>
-    <text class="body" x="1015" y="961">certifications · tasks · activities</text>
+    <text class="node-title" x="1015" y="911">SQLite / PostgreSQL</text>
+    <text class="body" x="1015" y="938">Account-scoped student and cohort records</text>
+    <text class="body" x="1015" y="961">Faculty access requires explicit assignment</text>
   </g>
 
   <g filter="url(#shadow)">

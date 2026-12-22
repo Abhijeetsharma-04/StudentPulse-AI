@@ -15,8 +15,40 @@
       <input type="hidden" name="action" value="adapt">
       <button class="button button-secondary" type="submit">Auto-adapt plan from performance</button>
     </form>
-    <a class="button button-ai" href="{{ url_for('main.ai_coach') }}">{{ icon('sparkles', 15) }} AI Plan Generator</a>
+    <a class="button button-ai" href="#aiRoadmapGenerator">{{ icon('sparkles', 15) }} Generate AI roadmap</a>
   </div>
+</section>
+<section class="card" id="aiRoadmapGenerator" style="margin-bottom:22px;">
+  <div class="card-top">
+    <div>
+      <span class="eyebrow">OPTIONAL PROVIDER-GENERATED ROADMAP</span>
+      <h2>Generate a tailored task set</h2>
+    </div>
+  </div>
+  <p class="muted" style="font-size:13.5px;margin:8px 0 14px;">The configured AI provider can propose 3–5 sequenced tasks for your {{ profile['career_goal'] or 'target role' }}. Review the suggestions before adding them to your plan.</p>
+  {% if ai_configured %}
+    <input type="hidden" id="growthPlanCsrfToken" value="{{ csrf_token() }}">
+    <div class="form-row">
+      <label for="growthPlanFocus">Roadmap focus
+        <select id="growthPlanFocus">
+          <option value="gaps" selected>Close priority skill gaps</option>
+          <option value="sprint">14-day quick-win sprint</option>
+          <option value="interview">Technical interview preparation</option>
+          <option value="portfolio">Portfolio project build</option>
+        </select>
+      </label>
+      <div style="display:flex;align-items:end;">
+        <button class="button button-ai" id="generateAiPlan" type="button" {% if not profile['career_goal'] %}disabled{% endif %}>{{ icon('sparkles', 15) }} Generate tasks</button>
+      </div>
+    </div>
+    {% if not profile['career_goal'] %}
+      <p class="muted" style="font-size:12.5px;margin-top:8px;">Choose a career goal before generating a provider-backed roadmap.</p>
+    {% endif %}
+    <p class="muted" id="aiPlanStatus" role="status" style="margin-top:10px;font-size:12.5px;"></p>
+    <div id="aiPlanResult" class="ai-plan-result" hidden style="margin-top:12px;"></div>
+  {% else %}
+    <p class="muted" style="font-size:12.5px;">Configure the server-side <code>AI_API_KEY</code> to use provider-generated roadmaps. Your existing tasks and rule-based plan adaptation remain available without it.</p>
+  {% endif %}
 </section>
 
 <section class="momentum-banner">
@@ -47,7 +79,7 @@
 
 <section class="card" style="display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:22px;padding:20px 24px;">
   <div>
-    <span class="eyebrow">ADAPTIVE ENGINE &amp; WEEKLY GOAL ({{ profile['weekly_task_goal'] }} TASKS / 7D)</span>
+    <span class="eyebrow">RULE-BASED ADAPTIVE ENGINE &amp; WEEKLY GOAL ({{ profile['weekly_task_goal'] }} TASKS / 7D)</span>
     <h2 style="font-size:18px;margin-top:4px;">Learn, practice, and recalibrate</h2>
     <p class="muted" style="font-size:13.5px;margin-top:4px;">Click “Auto-adapt plan from performance” anytime to add targeted tasks for low assessment scores, decaying skills, or missing role foundations.</p>
   </div>
@@ -253,3 +285,4 @@
   </aside>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/growth_plan_ai.js') }}" defer></script>{% endblock %}

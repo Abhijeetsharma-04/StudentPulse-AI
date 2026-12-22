@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
 
 from studentpulse import create_app
+from test_helpers import capture_test_email, register_and_login
 
 
 class StudentPulseQAAuditTestCase(unittest.TestCase):
@@ -23,6 +24,8 @@ class StudentPulseQAAuditTestCase(unittest.TestCase):
                 "DATABASE": self.database,
                 "AI_API_KEY": "",
                 "WTF_CSRF_ENABLED": False,
+                "EMAIL_SENDER": capture_test_email,
+                "PUBLIC_BASE_URL": "https://studentpulse.test",
             }
         )
         self.client = self.app.test_client()
@@ -46,6 +49,20 @@ class StudentPulseQAAuditTestCase(unittest.TestCase):
             follow_redirects=False,
         )
 
+    def assign_student_to_demo_faculty(self, student_id):
+        with self.app.app_context():
+            from studentpulse.db import get_db
+
+            db = get_db()
+            faculty_id = db.execute(
+                "SELECT id FROM users WHERE email='faculty@studentpulse.ai' AND role='faculty'"
+            ).fetchone()["id"]
+            db.execute(
+                "INSERT INTO faculty_student_assignments(faculty_id, student_id) VALUES (?, ?)",
+                (faculty_id, student_id),
+            )
+            db.commit()
+
     def test_all_public_and_authenticated_routes_and_methods(self):
         # Public routes
         self.assertEqual(self.client.get("/").status_code, 200)
@@ -63,6 +80,7 @@ class StudentPulseQAAuditTestCase(unittest.TestCase):
             "/skills",
             "/gap-analysis",
             "/ai-coach",
+            "/career-advisor",
             "/growth-plan",
             "/projects",
             "/certifications",
@@ -92,7 +110,7 @@ class StudentPulseQAAuditTestCase(unittest.TestCase):
             "/career",
             "/skills",
             "/gap-analysis",
-            "/ai-coach",
+            "/career-advisor",
             "/growth-plan",
             "/projects",
             "/certifications",
@@ -106,6 +124,9 @@ class StudentPulseQAAuditTestCase(unittest.TestCase):
         for path in student_pages:
             with self.subTest(student_path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
+        legacy_advisor = self.client.get("/ai-coach")
+        self.assertEqual(legacy_advisor.status_code, 302)
+        self.assertIn("/career-advisor", legacy_advisor.headers["Location"])
 
         # Analytics window periods including invalid fallback
         for period in ("30d", "12w", "90d", "6m", "12m", "invalid"):
@@ -245,6 +266,7 @@ class StudentPulseQAAuditTestCase(unittest.TestCase):
             demo_id = get_db().execute(
                 "SELECT id FROM users WHERE email='demo@studentpulse.ai'"
             ).fetchone()["id"]
+        self.assign_student_to_demo_faculty(demo_id)
         faculty_client = self.app.test_client()
         self.login_faculty(faculty_client)
         fb_res = faculty_client.post(
@@ -261,16 +283,29 @@ class StudentPulseQAAuditTestCase(unittest.TestCase):
 
         # Upstream URLError -> 502 JSON
         with patch("studentpulse.ai.urlopen", side_effect=URLError("offline")):
-            res = self.client.post("/api/ai/chat", json={"messages": [{"role": "user", "content": "Help"}]})
+            res = self.client.post("/api/ai/analytics-insights")
             self.assertEqual(res.status_code, 502)
             self.assertIn("could not be reached", res.json["error"])
 
-        # Upstream HTTPError -> 502 JSON
-        err = HTTPError("https://api.example/v1/chat/completions", 429, "Too Many Requests", {}, None)
+        with patch("studentpulse.ai.urlopen", side_effect=TimeoutError()):
+            res = self.client.post("/api/ai/analytics-insights")
+            self.assertEqual(res.status_code, 504)
+            self.assertIn("too long to respond", res.json["error"])
+
+        # Provider-side throttling is distinct from this application's HTTP 429 limits.
+        err = HTTPError(
+            "https://api.example/v1/chat/completions",
+            429,
+            "Too Many Requests",
+            {"Retry-After": "17"},
+            None,
+        )
         with patch("studentpulse.ai.urlopen", side_effect=err):
             res = self.client.post("/api/ai/analytics-insights")
-            self.assertEqual(res.status_code, 502)
-            self.assertIn("could not complete", res.json["error"])
+            self.assertEqual(res.status_code, 503)
+            self.assertIn("rate-limiting", res.json["error"])
+            self.assertEqual(res.headers["Retry-After"], "17")
+        err.close()
 
         # Fenced markdown JSON from LLM for mock interview evaluation
         fenced = (
@@ -292,24 +327,36 @@ class StudentPulseQAAuditTestCase(unittest.TestCase):
     def test_csv_formula_injection_protection_and_password_change_and_demo_reset(self):
         # Register a student with formula-like name
         student_client = self.app.test_client()
-        student_client.post(
-            "/register",
-            data={"name": "=CMD()", "email": "formula@example.test", "password": "Password123!"},
+        register_and_login(
+            student_client,
+            self.app,
+            {"name": "=CMD()", "email": "formula@example.test", "password": "Password123!"},
         )
         student_client.post(
             "/projects",
             data={"name": "+Project", "technologies": "Python"},
         )
+        with self.app.app_context():
+            from studentpulse.db import get_db
+
+            db = get_db()
+            sid = db.execute(
+                "SELECT id FROM users WHERE email='formula@example.test'"
+            ).fetchone()["id"]
+            faculty_id = db.execute(
+                "SELECT id FROM users WHERE email='faculty@studentpulse.ai'"
+            ).fetchone()["id"]
+            db.execute(
+                "INSERT INTO faculty_student_assignments(faculty_id, student_id) VALUES (?, ?)",
+                (faculty_id, sid),
+            )
+            db.commit()
         faculty_client = self.app.test_client()
         self.login_faculty(faculty_client)
         cohort_csv = faculty_client.get("/faculty/export/cohort.csv")
         self.assertEqual(cohort_csv.status_code, 200)
         self.assertIn(b"'=CMD()", cohort_csv.data)
 
-        with self.app.app_context():
-            from studentpulse.db import get_db
-
-            sid = get_db().execute("SELECT id FROM users WHERE email='formula@example.test'").fetchone()["id"]
         student_csv = faculty_client.get(f"/faculty/students/{sid}/export.csv")
         self.assertEqual(student_csv.status_code, 200)
         self.assertIn(b"'=CMD()", student_csv.data)
@@ -411,6 +458,12 @@ class StudentPulseQAAuditTestCase(unittest.TestCase):
                 res = faculty_client.get(path)
                 self.assertEqual(res.status_code, 302)
                 self.assertIn("/faculty", res.headers["Location"])
+        advisor_api = faculty_client.post(
+            "/api/ai/chat",
+            json={"messages": [{"role": "user", "content": "Help"}]},
+        )
+        self.assertEqual(advisor_api.status_code, 403)
+        self.assertIn("student accounts", advisor_api.json["error"])
 
         # Faculty can still access shared developer/settings views
         for path in ("/api-docs", "/architecture", "/settings"):

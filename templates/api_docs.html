@@ -80,11 +80,11 @@ fetch("{{ path }}", { credentials: "same-origin" })</code></pre>
 
 <section class="api-ai-card card" data-reveal>
   <div>
-    <span class="eyebrow" style="color:var(--violet);">PROTECTED AI ENDPOINTS (POST + X-CSRFToken)</span>
-    <h2>AI Coach &amp; Roadmap integration</h2>
-    <p class="muted" style="font-size:13.5px;margin-top:4px;"><code>POST /api/ai/chat</code>, <code>POST /api/ai/growth-plan</code>, and <code>POST /api/ai/analytics-insights</code> run server-side with your configured <code>AI_API_KEY</code> and return <code>503</code> when unconfigured.</p>
+    <span class="eyebrow" style="color:var(--violet);">PROTECTED GUIDANCE &amp; AI ENDPOINTS (POST + X-CSRFToken)</span>
+    <h2>Career Advisor &amp; provider integrations</h2>
+    <p class="muted" style="font-size:13.5px;margin-top:4px;"><code>POST /api/ai/chat</code> provides account-specific, rules-based Career Advisor guidance and does not call an external provider. Growth-plan generation and analytics explanations use the configured server-side <code>AI_API_KEY</code>; they return <code>503</code> if the provider is not configured.</p>
   </div>
-  <a class="button button-ai" href="{{ url_for('main.ai_coach') }}">Open AI Coach &rarr;</a>
+  <a class="button button-ai" href="{{ url_for('main.career_advisor') }}">Open Career Advisor &rarr;</a>
 </section>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/api_explorer.js') }}" defer></script>{% endblock %}

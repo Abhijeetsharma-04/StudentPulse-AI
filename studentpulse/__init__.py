@@ -6,12 +6,14 @@ from pathlib import Path
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, g, jsonify, request
+from flask import Flask, g, jsonify, render_template, request
 from flask_wtf.csrf import CSRFError, CSRFProtect
+from flask_limiter.errors import RateLimitExceeded
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
-from .db import close_db, get_db, init_db, seed_demo
+from .db import close_db, get_db, init_db, purge_expired_ai_messages, seed_demo
+from .extensions import limiter
 from .routes import main
 
 
@@ -50,6 +52,18 @@ def create_app(test_config=None):
         if len(secret_key) < 32:
             raise RuntimeError("SECRET_KEY must be at least 32 characters in production.")
 
+    rate_limit_storage_uri = os.environ.get("RATELIMIT_STORAGE_URI", "").strip()
+    testing_config = bool(test_config and test_config.get("TESTING"))
+    if app_environment == "production":
+        if not rate_limit_storage_uri and testing_config:
+            rate_limit_storage_uri = "memory://"
+        elif not rate_limit_storage_uri.startswith(("redis://", "rediss://")):
+            raise RuntimeError(
+                "Set RATELIMIT_STORAGE_URI to a Redis URL in production."
+            )
+    elif not rate_limit_storage_uri:
+        rate_limit_storage_uri = "memory://"
+
     seed_demo_data = os.environ.get(
         "SEED_DEMO_DATA", "0" if app_environment == "production" else "1"
     ).strip().lower() in {"1", "true", "yes"}
@@ -57,6 +71,18 @@ def create_app(test_config=None):
         "ALLOW_FACULTY_REGISTRATION",
         "0" if app_environment == "production" else "1",
     ).strip().lower() in {"1", "true", "yes"}
+    try:
+        ai_chat_retention_days = int(os.environ.get("AI_CHAT_RETENTION_DAYS", "0"))
+    except ValueError as exc:
+        raise RuntimeError("AI_CHAT_RETENTION_DAYS must be a non-negative integer.") from exc
+    if ai_chat_retention_days < 0:
+        raise RuntimeError("AI_CHAT_RETENTION_DAYS must be a non-negative integer.")
+    try:
+        ai_timeout_seconds = int(os.environ.get("AI_TIMEOUT_SECONDS", "30"))
+    except ValueError as exc:
+        raise RuntimeError("AI_TIMEOUT_SECONDS must be an integer between 1 and 120.") from exc
+    if not 1 <= ai_timeout_seconds <= 120:
+        raise RuntimeError("AI_TIMEOUT_SECONDS must be an integer between 1 and 120.")
 
     app = Flask(
         __name__,
@@ -64,15 +90,51 @@ def create_app(test_config=None):
         template_folder=str(project_root / "templates"),
         static_folder=str(project_root / "static"),
     )
+    database_url = os.environ.get("DATABASE_URL", "").strip()
+    if (
+        os.environ.get("VERCEL")
+        and app_environment == "production"
+        and not database_url
+        and test_config is None
+    ):
+        raise RuntimeError(
+            "Set DATABASE_URL to a Neon PostgreSQL connection URL on Vercel."
+        )
     app.config.from_mapping(
         SECRET_KEY=secret_key or "dev-key-change-before-deployment",
-        DATABASE=os.environ.get(
-            "DATABASE_PATH", default_database
-        ),
+        APP_ENV=app_environment,
+        DATABASE_URL=database_url,
+        DATABASE=database_url or os.environ.get("DATABASE_PATH", default_database),
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
         AI_API_KEY=os.environ.get("AI_API_KEY", ""),
         AI_BASE_URL=os.environ.get("AI_BASE_URL", "https://api.openai.com/v1"),
         AI_MODEL=os.environ.get("AI_MODEL", "gpt-4o-mini"),
+        AI_TIMEOUT_SECONDS=ai_timeout_seconds,
+        RATELIMIT_STORAGE_URI=rate_limit_storage_uri,
+        RATELIMIT_HEADERS_ENABLED=True,
+        RATELIMIT_STRATEGY="moving-window",
+        RATELIMIT_IN_MEMORY_FALLBACK_ENABLED=False,
+        RATELIMIT_SWALLOW_ERRORS=False,
+        RATE_LIMIT_LOGIN=os.environ.get("RATE_LIMIT_LOGIN", "5 per minute"),
+        RATE_LIMIT_REGISTRATION=os.environ.get("RATE_LIMIT_REGISTRATION", "5 per hour"),
+        RATE_LIMIT_PASSWORD=os.environ.get("RATE_LIMIT_PASSWORD", "5 per hour"),
+        RATE_LIMIT_AI_CHAT=os.environ.get("RATE_LIMIT_AI_CHAT", "20 per hour"),
+        RATE_LIMIT_AI_GROWTH_PLAN=os.environ.get("RATE_LIMIT_AI_GROWTH_PLAN", "6 per hour"),
+        RATE_LIMIT_AI_ANALYTICS=os.environ.get("RATE_LIMIT_AI_ANALYTICS", "12 per hour"),
+        RATE_LIMIT_AI_INTERVIEW=os.environ.get("RATE_LIMIT_AI_INTERVIEW", "10 per hour"),
+        RATE_LIMIT_EXPENSIVE_API=os.environ.get("RATE_LIMIT_EXPENSIVE_API", "60 per minute"),
+        MAIL_SERVER=os.environ.get("MAIL_SERVER", ""),
+        MAIL_PORT=int(os.environ.get("MAIL_PORT", "587")),
+        MAIL_USERNAME=os.environ.get("MAIL_USERNAME", ""),
+        MAIL_PASSWORD=os.environ.get("MAIL_PASSWORD", ""),
+        MAIL_DEFAULT_SENDER=os.environ.get("MAIL_DEFAULT_SENDER", ""),
+        MAIL_USE_TLS=os.environ.get("MAIL_USE_TLS", "1").strip().lower() in {"1", "true", "yes"},
+        MAIL_USE_SSL=os.environ.get("MAIL_USE_SSL", "0").strip().lower() in {"1", "true", "yes"},
+        MAIL_TIMEOUT=10,
+        PUBLIC_BASE_URL=os.environ.get("PUBLIC_BASE_URL", "").rstrip("/"),
+        EMAIL_VERIFICATION_TOKEN_HOURS=24,
+        PASSWORD_RESET_TOKEN_HOURS=1,
+        AI_CHAT_RETENTION_DAYS=ai_chat_retention_days,
         DEBUG=app_environment != "production" and os.environ.get("FLASK_DEBUG", "0") == "1",
         SEED_DEMO_DATA=seed_demo_data,
         ALLOW_FACULTY_REGISTRATION=allow_faculty_registration,
@@ -109,11 +171,16 @@ def create_app(test_config=None):
             "Content-Security-Policy",
             "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
         )
+        retry_after = getattr(g, "ai_provider_retry_after", None)
+        if retry_after is not None:
+            response.headers["Retry-After"] = str(retry_after)
         if app_environment == "production":
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000"
             )
         return response
+
+    limiter.init_app(app)
 
     @app.get("/healthz")
     def health_check():
@@ -125,6 +192,21 @@ def create_app(test_config=None):
         if request.path.startswith("/api/"):
             return jsonify(error=exc.description or "CSRF token missing or invalid."), 400
         return exc.get_response()
+
+    @app.errorhandler(RateLimitExceeded)
+    def handle_rate_limit_error(exc):
+        response = exc.get_response()
+        if request.path.startswith("/api/"):
+            response.set_data(
+                jsonify(
+                    error="Too many requests. Please wait before trying again."
+                ).get_data()
+            )
+            response.content_type = "application/json"
+        else:
+            response.set_data(render_template("429.html"))
+            response.content_type = "text/html; charset=utf-8"
+        return response
 
     @app.errorhandler(HTTPException)
     def handle_http_exception(exc):
@@ -187,6 +269,60 @@ def create_app(test_config=None):
         db.commit()
         click.echo(f"Faculty account created for {email}.")
 
+    def resolve_assignment_users(faculty_email, student_email):
+        db = get_db()
+        faculty = db.execute(
+            "SELECT id FROM users WHERE email=? AND role='faculty'",
+            (faculty_email.strip().lower(),),
+        ).fetchone()
+        if not faculty:
+            raise click.ClickException("No faculty account exists with that email.")
+        student = db.execute(
+            "SELECT id FROM users WHERE email=? AND role='student'",
+            (student_email.strip().lower(),),
+        ).fetchone()
+        if not student:
+            raise click.ClickException("No student account exists with that email.")
+        return db, faculty["id"], student["id"]
+
+    @app.cli.command("assign-student")
+    @click.option("--faculty-email", required=True)
+    @click.option("--student-email", required=True)
+    def assign_student_command(faculty_email, student_email):
+        """Grant a faculty account access to one student."""
+        db, faculty_id, student_id = resolve_assignment_users(faculty_email, student_email)
+        if db.execute(
+            "SELECT 1 FROM faculty_student_assignments WHERE faculty_id=? AND student_id=?",
+            (faculty_id, student_id),
+        ).fetchone():
+            click.echo("Student is already assigned to this faculty account.")
+            return
+        db.execute(
+            "INSERT INTO faculty_student_assignments(faculty_id, student_id) VALUES (?, ?)",
+            (faculty_id, student_id),
+        )
+        db.commit()
+        click.echo("Student assigned to faculty account.")
+
+    @app.cli.command("unassign-student")
+    @click.option("--faculty-email", required=True)
+    @click.option("--student-email", required=True)
+    def unassign_student_command(faculty_email, student_email):
+        """Revoke a faculty account's access to one student."""
+        db, faculty_id, student_id = resolve_assignment_users(faculty_email, student_email)
+        if not db.execute(
+            "SELECT 1 FROM faculty_student_assignments WHERE faculty_id=? AND student_id=?",
+            (faculty_id, student_id),
+        ).fetchone():
+            click.echo("Student is not assigned to this faculty account.")
+            return
+        db.execute(
+            "DELETE FROM faculty_student_assignments WHERE faculty_id=? AND student_id=?",
+            (faculty_id, student_id),
+        )
+        db.commit()
+        click.echo("Student unassigned from faculty account.")
+
     @app.cli.command("reset-demo")
     def reset_demo_command():
         """Restore the clearly labeled demo account and its sample data."""
@@ -196,5 +332,15 @@ def create_app(test_config=None):
             )
         seed_demo(reset=True)
         click.echo("Demo account restored: demo@studentpulse.ai / Demo1234!")
+
+    @app.cli.command("purge-ai-chat")
+    def purge_ai_chat_command():
+        """Delete Career Advisor conversation messages older than the configured retention period."""
+        retention_days = app.config["AI_CHAT_RETENTION_DAYS"]
+        if retention_days <= 0:
+            click.echo("Career Advisor conversation cleanup is disabled; set AI_CHAT_RETENTION_DAYS to a positive value.")
+            return
+        deleted = purge_expired_ai_messages(retention_days)
+        click.echo(f"Deleted {deleted} expired Career Advisor conversation message(s).")
 
     return app

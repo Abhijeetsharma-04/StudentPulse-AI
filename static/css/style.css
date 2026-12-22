@@ -429,11 +429,13 @@ code, pre, kbd, .mono {
 }
 
 .sidebar-collapsed .sidebar-brand-row {
+  flex-direction: column;
   justify-content: center;
+  gap: 7px;
   padding: 0;
 }
 
-.sidebar-collapsed .brand,
+.sidebar-collapsed .brand-copy,
 .sidebar-collapsed .nav-label,
 .sidebar-collapsed .nav-text,
 .sidebar-collapsed .mini-profile-copy {
@@ -468,7 +470,7 @@ code, pre, kbd, .mono {
   justify-content: space-between;
   gap: 16px;
   padding: 0 36px;
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
   backdrop-filter: blur(12px);
 }
@@ -644,6 +646,21 @@ kbd {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
+}
+
+.topbar-popover[open] > .popover-panel {
+  animation: popoverEnter 0.16s ease-out both;
+}
+
+@keyframes popoverEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .popover-heading {
@@ -1499,7 +1516,7 @@ input:disabled {
 .skeleton {
   position: relative;
   overflow: hidden;
-  background: #e2e8f0;
+  background: var(--bg-hover);
   border-radius: var(--radius-sm);
 }
 

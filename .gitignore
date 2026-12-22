@@ -2,8 +2,19 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+
 .env
-instance/*.sqlite3
-instance/*.sqlite3-*
+.env.*
+!.env.example
+
+*.sqlite*
+*.db
+*.db-*
+
 .pytest_cache/
-.vercel
+.vercel/
+backups/
+
+# Local project snapshots can contain .env files, databases, and virtualenvs.
+/docs.zip
+/zip.zip

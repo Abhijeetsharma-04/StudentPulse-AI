@@ -7,14 +7,14 @@
   <div>
     <span class="eyebrow" style="color:var(--violet);">AI INTERVIEW PRACTICE</span>
     <h1>AI Mock Interview Studio</h1>
-    <p>Practice technical and role-aligned interview questions tailored to your target pathway, receive structured rubric scoring, and save sessions to SQLite.</p>
+    <p>Use the configured AI provider to generate technical questions and structured evaluations for your target pathway. Generated results are validated before they are shown or saved.</p>
   </div>
   <div class="heading-actions">
     <div class="score-chip">
       <span>SESSIONS</span>
       <strong id="mockSessionsCount">{{ sessions|length }}</strong>
     </div>
-    <a class="button button-secondary" href="{{ url_for('main.ai_coach') }}">AI Career Coach &rarr;</a>
+    <a class="button button-secondary" href="{{ url_for('main.career_advisor') }}">Career Advisor &rarr;</a>
   </div>
 </section>
 
@@ -59,7 +59,7 @@
     <div id="mockQuestionBox" class="career-requirement" style="margin-bottom:18px;">
       <span class="eyebrow">INTERVIEW PROMPT</span>
       <p id="mockQuestionText" style="margin-top:6px;font-size:15px;font-weight:600;color:var(--text-primary);">
-        Click "Generate question" above to start a practice prompt calibrated to your skills.
+        {% if ai_configured %}Click "Generate question" above to request a question from the configured AI provider.{% else %}Question generation and evaluation are unavailable until the server has a valid AI provider configuration.{% endif %}
       </p>
     </div>
 

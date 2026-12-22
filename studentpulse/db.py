@@ -5,6 +5,8 @@ from pathlib import Path
 from flask import current_app, g
 from werkzeug.security import generate_password_hash
 
+from .database import open_database
+
 
 ROLE_SKILLS = {
     "Software Developer": [
@@ -61,10 +63,7 @@ ROLE_DESCRIPTIONS = {
 def get_db():
     if "db" not in g:
         database_path = current_app.config["DATABASE"]
-        Path(database_path).parent.mkdir(parents=True, exist_ok=True)
-        g.db = sqlite3.connect(database_path, timeout=5.0)
-        g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA foreign_keys = ON")
+        g.db = open_database(database_path)
     return g.db
 
 
@@ -74,8 +73,246 @@ def close_db(_error=None):
         db.close()
 
 
+def _init_postgres_db(db):
+    db.execute('CREATE EXTENSION IF NOT EXISTS citext')
+    statements = (
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id BIGSERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            email CITEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'student',
+            email_verified INTEGER NOT NULL DEFAULT 1 CHECK(email_verified IN (0, 1)),
+            session_version BIGINT NOT NULL DEFAULT 1 CHECK(session_version >= 1),
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS profiles (
+            user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            college TEXT NOT NULL DEFAULT '',
+            degree TEXT NOT NULL DEFAULT '',
+            year_semester TEXT NOT NULL DEFAULT '',
+            career_goal TEXT NOT NULL DEFAULT '',
+            programming_languages TEXT NOT NULL DEFAULT '',
+            interests TEXT NOT NULL DEFAULT '',
+            experience TEXT NOT NULL DEFAULT '',
+            professional_summary TEXT NOT NULL DEFAULT '',
+            github_url TEXT NOT NULL DEFAULT '',
+            linkedin_url TEXT NOT NULL DEFAULT '',
+            weekly_task_goal INTEGER NOT NULL DEFAULT 3 CHECK(weekly_task_goal BETWEEN 1 AND 20),
+            public_portfolio INTEGER NOT NULL DEFAULT 0 CHECK(public_portfolio IN (0, 1)),
+            portfolio_headline TEXT NOT NULL DEFAULT '',
+            target_graduation TEXT NOT NULL DEFAULT ''
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS role_skills (
+            role TEXT NOT NULL,
+            skill_name CITEXT NOT NULL,
+            target_level INTEGER NOT NULL CHECK(target_level BETWEEN 1 AND 3),
+            explanation TEXT NOT NULL,
+            PRIMARY KEY(role, skill_name)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS skills (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name CITEXT NOT NULL,
+            level INTEGER NOT NULL CHECK(level BETWEEN 1 AND 3),
+            evidence TEXT NOT NULL DEFAULT '',
+            last_practiced_on TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text),
+            UNIQUE(user_id, name)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS skill_history (
+            id BIGSERIAL PRIMARY KEY,
+            skill_id BIGINT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            level INTEGER NOT NULL CHECK(level BETWEEN 1 AND 3),
+            recorded_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text),
+            UNIQUE(skill_id, level, recorded_at)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS projects (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            technologies TEXT NOT NULL DEFAULT '',
+            link TEXT NOT NULL DEFAULT '',
+            demo_link TEXT NOT NULL DEFAULT '',
+            image_url TEXT NOT NULL DEFAULT '',
+            skill_names TEXT NOT NULL DEFAULT '',
+            completion_date TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'Completed',
+            mentor_feedback TEXT NOT NULL DEFAULT '',
+            feedback_by TEXT NOT NULL DEFAULT '',
+            feedback_at TEXT NOT NULL DEFAULT ''
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS certifications (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            issuer TEXT NOT NULL DEFAULT '',
+            issue_date TEXT NOT NULL DEFAULT '',
+            link TEXT NOT NULL DEFAULT '',
+            skill_names TEXT NOT NULL DEFAULT ''
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS assessments (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            category TEXT NOT NULL,
+            skill_name CITEXT NOT NULL DEFAULT '',
+            score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 100),
+            confidence INTEGER NOT NULL CHECK(confidence BETWEEN 0 AND 100),
+            taken_on TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS tasks (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            role TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            skill_name TEXT NOT NULL DEFAULT '',
+            priority TEXT NOT NULL DEFAULT 'Medium',
+            estimated_minutes INTEGER NOT NULL DEFAULT 60,
+            completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0, 1)),
+            due_date TEXT NOT NULL DEFAULT '',
+            assigned_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+            source TEXT NOT NULL DEFAULT 'student',
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text),
+            completed_at TEXT
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS activities (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            message TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS ai_messages (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL DEFAULT 'default',
+            role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS faculty_feedback (
+            id BIGSERIAL PRIMARY KEY,
+            student_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            faculty_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            feedback_type TEXT NOT NULL DEFAULT 'General',
+            target_title TEXT NOT NULL DEFAULT '',
+            message TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS account_tokens (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            purpose TEXT NOT NULL CHECK(purpose IN ('email_verification', 'password_reset')),
+            token_hash TEXT NOT NULL UNIQUE,
+            expires_at TEXT NOT NULL,
+            consumed_at TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS faculty_student_assignments (
+            faculty_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            student_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            assigned_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text),
+            PRIMARY KEY (faculty_id, student_id),
+            CHECK (faculty_id <> student_id)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS mock_interviews (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            role TEXT NOT NULL DEFAULT '',
+            skill_focus TEXT NOT NULL DEFAULT '',
+            difficulty TEXT NOT NULL DEFAULT 'Intermediate',
+            question TEXT NOT NULL,
+            student_answer TEXT NOT NULL DEFAULT '',
+            ai_feedback TEXT NOT NULL DEFAULT '',
+            score INTEGER CHECK(score BETWEEN 0 AND 100),
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_skill_history_user_date ON skill_history(user_id, recorded_at, skill_id)",
+        "CREATE INDEX IF NOT EXISTS idx_assessments_user_date ON assessments(user_id, taken_on, id)",
+        "CREATE INDEX IF NOT EXISTS idx_ai_messages_user_session ON ai_messages(user_id, session_id, id)",
+        "CREATE INDEX IF NOT EXISTS idx_faculty_feedback_student ON faculty_feedback(student_id, id DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_account_tokens_user_purpose ON account_tokens(user_id, purpose, consumed_at)",
+        "CREATE INDEX IF NOT EXISTS idx_faculty_student_assignments_student "
+        "ON faculty_student_assignments(student_id, faculty_id)",
+        "CREATE INDEX IF NOT EXISTS idx_mock_interviews_user ON mock_interviews(user_id, id DESC)",
+    )
+    for statement in statements:
+        db.execute(statement)
+    additive_migrations = (
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'student'",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 1 CHECK(email_verified IN (0, 1))",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version BIGINT NOT NULL DEFAULT 1 CHECK(session_version >= 1)",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)",
+        "ALTER TABLE profiles ADD COLUMN IF NOT EXISTS professional_summary TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE profiles ADD COLUMN IF NOT EXISTS github_url TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE profiles ADD COLUMN IF NOT EXISTS linkedin_url TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE profiles ADD COLUMN IF NOT EXISTS weekly_task_goal INTEGER NOT NULL DEFAULT 3",
+        "ALTER TABLE profiles ADD COLUMN IF NOT EXISTS public_portfolio INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE profiles ADD COLUMN IF NOT EXISTS portfolio_headline TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE profiles ADD COLUMN IF NOT EXISTS target_graduation TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE skills ADD COLUMN IF NOT EXISTS last_practiced_on TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS demo_link TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS skill_names TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'Completed'",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS mentor_feedback TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS feedback_by TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS feedback_at TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE certifications ADD COLUMN IF NOT EXISTS skill_names TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS due_date TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS assigned_by BIGINT REFERENCES users(id) ON DELETE SET NULL",
+        "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'student'",
+    )
+    for statement in additive_migrations:
+        db.execute(statement)
+    for role, skills in ROLE_SKILLS.items():
+        db.executemany(
+            "INSERT OR IGNORE INTO role_skills(role, skill_name, target_level, explanation) "
+            "VALUES (?, ?, ?, ?)",
+            [(role, name, target, explanation) for name, target, explanation in skills],
+        )
+    db.commit()
+
+
 def init_db():
     db = get_db()
+    if getattr(db, "backend", "sqlite") == "postgresql":
+        _init_postgres_db(db)
+        return
     db.executescript(
         """
         CREATE TABLE IF NOT EXISTS users (
@@ -84,6 +321,8 @@ def init_db():
             email TEXT NOT NULL UNIQUE COLLATE NOCASE,
             password_hash TEXT NOT NULL,
             role TEXT NOT NULL DEFAULT 'student',
+            email_verified INTEGER NOT NULL DEFAULT 1 CHECK(email_verified IN (0, 1)),
+            session_version INTEGER NOT NULL DEFAULT 1 CHECK(session_version >= 1),
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE IF NOT EXISTS profiles (
@@ -211,6 +450,26 @@ def init_db():
         );
         CREATE INDEX IF NOT EXISTS idx_faculty_feedback_student
             ON faculty_feedback(student_id, id DESC);
+        CREATE TABLE IF NOT EXISTS account_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            purpose TEXT NOT NULL CHECK(purpose IN ('email_verification', 'password_reset')),
+            token_hash TEXT NOT NULL UNIQUE,
+            expires_at TEXT NOT NULL,
+            consumed_at TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_account_tokens_user_purpose
+            ON account_tokens(user_id, purpose, consumed_at);
+        CREATE TABLE IF NOT EXISTS faculty_student_assignments (
+            faculty_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (faculty_id, student_id),
+            CHECK (faculty_id <> student_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_faculty_student_assignments_student
+            ON faculty_student_assignments(student_id, faculty_id);
         CREATE TABLE IF NOT EXISTS mock_interviews (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -230,6 +489,16 @@ def init_db():
     user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
     if "role" not in user_columns:
         db.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'student'")
+    if "email_verified" not in user_columns:
+        db.execute(
+            "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1 "
+            "CHECK(email_verified IN (0, 1))"
+        )
+    if "session_version" not in user_columns:
+        db.execute(
+            "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1 "
+            "CHECK(session_version >= 1)"
+        )
     profile_columns = {
         row["name"] for row in db.execute("PRAGMA table_info(profiles)").fetchall()
     }
@@ -300,6 +569,18 @@ def log_activity(user_id, message):
     db = get_db()
     db.execute("INSERT INTO activities(user_id, message) VALUES (?, ?)", (user_id, message))
     db.commit()
+
+
+def purge_expired_ai_messages(retention_days, today=None):
+    if retention_days <= 0:
+        return 0
+    cutoff_date = (today or date.today()) - timedelta(days=retention_days)
+    cursor = get_db().execute(
+        "DELETE FROM ai_messages WHERE SUBSTR(created_at, 1, 10) < ?",
+        (cutoff_date.isoformat(),),
+    )
+    get_db().commit()
+    return cursor.rowcount
 
 
 def create_growth_plan(user_id, role):

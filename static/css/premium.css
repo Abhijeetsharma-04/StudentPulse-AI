@@ -37,7 +37,7 @@
 
 .overview-gauge-track {
   fill: none;
-  stroke: #e2e8f0;
+  stroke: var(--border-strong);
   stroke-width: 9;
 }
 
@@ -116,7 +116,7 @@
 
 .overview-coverage-bar .seg-strong { background: var(--emerald-bright); border-radius: 99px; }
 .overview-coverage-bar .seg-developing { background: var(--cyan-bright); border-radius: 99px; }
-.overview-coverage-bar .seg-missing { background: #e2e8f0; border-radius: 99px; }
+.overview-coverage-bar .seg-missing { background: var(--border-strong); border-radius: 99px; }
 
 .skill-dot-summary {
   display: flex;
@@ -1313,7 +1313,7 @@
   text-decoration: line-through;
 }
 
-/* ── 7. AI Career Coach ───────────────────────────────────────────────────── */
+/* ── 7. Career Advisor ────────────────────────────────────────────────────── */
 .ai-coach-shell {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr) 300px;
@@ -2497,6 +2497,9 @@
 
 .card:hover,
 .landing-product-card:hover,
+.overview-readiness:hover,
+.overview-tasks:hover,
+.overview-ai-panel:hover,
 .overview-next-action:hover {
   transform: translateY(-2px);
   border-color: var(--border-strong);
@@ -2612,7 +2615,7 @@
   .analytics-overview-grid,
   .ai-coach-shell,
   .api-hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .overview-achievements {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2670,6 +2673,24 @@
   .momentum-banner {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .page-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .topbar-quick-cta {
+    display: none;
+  }
+  .search-trigger {
+    min-width: 38px;
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+  .search-trigger > span,
+  .search-trigger kbd,
+  .account-trigger-name {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {
@@ -2708,20 +2729,6 @@
   }
   .topbar {
     padding: 0 16px;
-  }
-  .topbar-quick-cta {
-    display: none;
-  }
-  .search-trigger {
-    min-width: 38px;
-    width: 38px;
-    padding: 0;
-    justify-content: center;
-  }
-  .search-trigger > span,
-  .search-trigger kbd,
-  .account-trigger-name {
-    display: none;
   }
   .page-content {
     padding: 20px 16px 48px;

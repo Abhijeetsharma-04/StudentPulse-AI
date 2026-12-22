@@ -5,14 +5,14 @@ flowchart LR
         pulse(("StudentPulse AI<br/>Process 0<br/>Career readiness & growth companion"))
     end
 
-    ai["Optional AI service<br/>OpenAI-compatible Chat Completions<br/>Gemini-specific adapter: not implemented"]
+    ai["Optional provider-backed features<br/>OpenAI-compatible Chat Completions<br/>Gemini-specific adapter: not implemented"]
     resources["External learning websites<br/>Student-opened search/resource links<br/>No provider API integration"]
     future["Future integrations, not connected:<br/>YouTube API · GitHub API · Coursera · freeCodeCamp · Microsoft Learn · AWS Skill Builder"]
 
-    student -->|"Registration, login, profile, skills,<br/>career goal, evidence, progress, AI requests"| pulse
-    pulse -->|"Readiness, skill gaps, recommendations,<br/>growth tasks, analytics, AI responses"| student
-    pulse -->|"Optional prompt + limited career/skill context<br/>and current chat messages"| ai
-    ai -->|"Generated career guidance<br/>or proposed growth tasks"| pulse
+    student -->|"Registration, login, profile, skills,<br/>career goal, evidence, progress, Career Advisor requests"| pulse
+    pulse -->|"Readiness, skill gaps, rules-based Career Advisor guidance,<br/>growth tasks and analytics"| student
+    pulse -->|"Optional generated growth plans,<br/>analytics explanations and interview requests"| ai
+    ai -->|"Validated generated tasks,<br/>insights and interview content"| pulse
     student <-->|"Student opens a suggested search/resource link;<br/>web content returns to the student's browser"| resources
 
     classDef actor fill:#14283a,stroke:#76adf4,color:#edf4f8,stroke-width:2px

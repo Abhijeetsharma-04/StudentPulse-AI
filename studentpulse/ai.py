@@ -1,4 +1,5 @@
 import json
+from urllib.parse import urlsplit
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -8,70 +9,188 @@ from flask import current_app
 class AIServiceError(Exception):
     status_code = 502
 
+    def __init__(self, message, retry_after=None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
 
 class AIConfigurationError(AIServiceError):
     status_code = 503
 
 
+class AIProviderRateLimitError(AIServiceError):
+    status_code = 503
+
+
+class AIProviderTimeoutError(AIServiceError):
+    status_code = 504
+
+
+class AIProviderUnavailableError(AIServiceError):
+    status_code = 503
+
+
+MAX_PROVIDER_RESPONSE_BYTES = 1_000_000
+MAX_PROVIDER_CONTENT_CHARS = 20_000
+
+
 def request_completion(messages):
-    api_key = current_app.config["AI_API_KEY"]
-    if not api_key:
+    api_key = current_app.config.get("AI_API_KEY", "")
+    if (
+        not isinstance(api_key, str)
+        or not api_key.strip()
+        or any(char in api_key for char in "\r\n")
+    ):
         raise AIConfigurationError(
             "AI is not configured. Set AI_API_KEY on the server to enable AI features."
         )
 
-    endpoint = f"{current_app.config['AI_BASE_URL'].rstrip('/')}/chat/completions"
+    base_url = current_app.config.get("AI_BASE_URL", "")
+    model = current_app.config.get("AI_MODEL", "")
+    timeout = current_app.config.get("AI_TIMEOUT_SECONDS", 30)
+    try:
+        parsed_base_url = urlsplit(base_url) if isinstance(base_url, str) else None
+        has_url_credentials = bool(
+            parsed_base_url and (parsed_base_url.username or parsed_base_url.password)
+        )
+    except ValueError:
+        parsed_base_url = None
+        has_url_credentials = False
+    if (
+        parsed_base_url is None
+        or parsed_base_url.scheme not in {"http", "https"}
+        or not parsed_base_url.netloc
+        or has_url_credentials
+        or any(char in base_url for char in "\r\n")
+        or parsed_base_url.query
+        or parsed_base_url.fragment
+        or not isinstance(model, str)
+        or not model.strip()
+        or not isinstance(timeout, int)
+        or isinstance(timeout, bool)
+        or not 1 <= timeout <= 120
+    ):
+        raise AIConfigurationError(
+            "AI provider settings are incomplete or invalid. Check the server configuration."
+        )
+
+    endpoint = f"{base_url.rstrip('/')}/chat/completions"
     payload = {
-        "model": current_app.config["AI_MODEL"],
+        "model": model.strip(),
         "messages": messages,
         "temperature": 0.4,
         "max_tokens": 1200,
     }
-    request = Request(
-        endpoint,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
+    try:
+        request = Request(
+            endpoint,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {api_key.strip()}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+    except (TypeError, ValueError) as exc:
+        raise AIConfigurationError(
+            "AI provider settings are incomplete or invalid. Check the server configuration."
+        ) from exc
 
     try:
-        with urlopen(request, timeout=30) as response:
-            response_body = response.read(1_000_001)
+        with urlopen(request, timeout=timeout) as response:
+            response_body = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
     except HTTPError as exc:
         current_app.logger.warning("AI provider returned HTTP %s.", exc.code)
+        if exc.code == 429:
+            retry_after = None
+            raw_retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            if isinstance(raw_retry_after, str) and raw_retry_after.isdigit():
+                retry_after = min(int(raw_retry_after), 3600)
+            raise AIProviderRateLimitError(
+                "The AI provider is temporarily rate-limiting requests. Please retry shortly.",
+                retry_after=retry_after,
+            ) from exc
+        if exc.code in {401, 403}:
+            raise AIConfigurationError(
+                "AI provider authentication failed. Check the server configuration."
+            ) from exc
+        if exc.code >= 500:
+            raise AIProviderUnavailableError(
+                "The AI provider is temporarily unavailable. Please try again shortly."
+            ) from exc
         raise AIServiceError("The AI provider could not complete the request. Please try again.") from exc
-    except (URLError, TimeoutError) as exc:
+    except TimeoutError as exc:
+        current_app.logger.warning("AI provider request timed out.")
+        raise AIProviderTimeoutError(
+            "The AI provider took too long to respond. Please try again."
+        ) from exc
+    except URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            current_app.logger.warning("AI provider request timed out.")
+            raise AIProviderTimeoutError(
+                "The AI provider took too long to respond. Please try again."
+            ) from exc
+        current_app.logger.warning("AI provider request failed.")
+        raise AIServiceError("The AI service could not be reached. Please try again.") from exc
+    except OSError as exc:
         current_app.logger.warning("AI provider request failed.")
         raise AIServiceError("The AI service could not be reached. Please try again.") from exc
 
-    if len(response_body) > 1_000_000:
+    if (
+        not isinstance(response_body, (bytes, bytearray))
+        or len(response_body) > MAX_PROVIDER_RESPONSE_BYTES
+    ):
         current_app.logger.error("AI provider response exceeded the size limit.")
         raise AIServiceError("The AI provider returned an invalid response. Please try again.")
 
     try:
         result = json.loads(response_body.decode("utf-8"))
-        content = result["choices"][0]["message"]["content"]
-    except (UnicodeDecodeError, json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
+        choice = result["choices"][0]
+        content = choice["message"]["content"]
+        finish_reason = choice.get("finish_reason")
+    except (UnicodeDecodeError, json.JSONDecodeError, KeyError, IndexError, TypeError, AttributeError) as exc:
         current_app.logger.error("AI provider returned an invalid response.")
         raise AIServiceError("The AI provider returned an invalid response. Please try again.") from exc
 
-    if not isinstance(content, str) or not content.strip():
-        current_app.logger.error("AI provider returned an empty response.")
-        raise AIServiceError("The AI provider returned an empty response. Please try again.")
+    if (
+        not isinstance(content, str)
+        or not content.strip()
+        or len(content) > MAX_PROVIDER_CONTENT_CHARS
+        or finish_reason not in (None, "stop", "end_turn")
+    ):
+        current_app.logger.error("AI provider returned incomplete or invalid content.")
+        raise AIServiceError("The AI provider returned an incomplete or invalid response. Please try again.")
     return content.strip()
 
 
-def parse_growth_tasks(content, allowed_skills):
+def validate_generated_text(content, label, max_length, min_length=1):
+    if not isinstance(content, str):
+        raise AIServiceError(f"The AI returned an invalid {label}. Please try again.")
+    text = content.strip()
+    if (
+        not min_length <= len(text) <= max_length
+        or any(ord(char) < 32 and char not in "\t\r\n" for char in text)
+    ):
+        raise AIServiceError(f"The AI returned an invalid {label}. Please try again.")
+    return text
+
+
+def _strip_json_fence(content):
+    if not isinstance(content, str):
+        raise TypeError("AI response content must be text.")
     cleaned = content.strip()
     if cleaned.startswith("```"):
         lines = cleaned.splitlines()
         if len(lines) >= 3 and lines[-1].strip().startswith("```"):
             cleaned = "\n".join(lines[1:-1]).strip()
+    return cleaned
+
+
+def parse_growth_tasks(content, allowed_skills):
     try:
-        result = json.loads(cleaned)
+        result = json.loads(_strip_json_fence(content))
+        if not isinstance(result, dict):
+            raise TypeError
         tasks = result["tasks"]
     except (json.JSONDecodeError, KeyError, TypeError) as exc:
         raise AIServiceError("The AI generated an invalid growth plan. Please try again.") from exc
@@ -79,8 +198,9 @@ def parse_growth_tasks(content, allowed_skills):
     if not isinstance(tasks, list) or not 3 <= len(tasks) <= 5:
         raise AIServiceError("The AI generated an invalid growth plan. Please try again.")
 
-    skills_by_casefold = {skill.casefold(): skill for skill in allowed_skills}
+    skills_by_casefold = {skill.strip().casefold(): skill.strip() for skill in allowed_skills}
     validated = []
+    seen_titles = set()
     for task in tasks:
         if not isinstance(task, dict):
             raise AIServiceError("The AI generated an invalid growth plan. Please try again.")
@@ -95,21 +215,27 @@ def parse_growth_tasks(content, allowed_skills):
             or not title.strip()
             or len(title.strip()) > 120
             or not isinstance(description, str)
+            or not description.strip()
             or len(description.strip()) > 500
             or not isinstance(skill_name, str)
-            or skill_name.casefold() not in skills_by_casefold
+            or skill_name.strip().casefold() not in skills_by_casefold
+            or not isinstance(priority, str)
             or priority not in {"High", "Medium", "Low"}
             or not isinstance(minutes, int)
             or isinstance(minutes, bool)
             or not 5 <= minutes <= 1440
         ):
             raise AIServiceError("The AI generated an invalid growth plan. Please try again.")
+        normalized_title = title.strip().casefold()
+        if normalized_title in seen_titles:
+            raise AIServiceError("The AI generated a duplicate growth-plan task. Please try again.")
+        seen_titles.add(normalized_title)
 
         validated.append(
             {
                 "title": title.strip(),
                 "description": description.strip(),
-                "skill_name": skills_by_casefold[skill_name.casefold()],
+                "skill_name": skills_by_casefold[skill_name.strip().casefold()],
                 "priority": priority,
                 "estimated_minutes": minutes,
             }
@@ -117,14 +243,34 @@ def parse_growth_tasks(content, allowed_skills):
     return validated
 
 
-def parse_interview_evaluation(content):
-    cleaned = content.strip()
-    if cleaned.startswith("```"):
-        lines = cleaned.splitlines()
-        if len(lines) >= 3 and lines[-1].strip().startswith("```"):
-            cleaned = "\n".join(lines[1:-1]).strip()
+def parse_analytics_insights(content):
     try:
-        result = json.loads(cleaned)
+        result = json.loads(_strip_json_fence(content))
+        if not isinstance(result, dict):
+            raise TypeError
+        insights = result["insights"]
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise AIServiceError("The AI returned an invalid analytics summary. Please try again.") from exc
+
+    if (
+        not isinstance(insights, list)
+        or len(insights) != 3
+        or any(
+            not isinstance(item, str)
+            or not item.strip()
+            or len(item.strip()) > 500
+            for item in insights
+        )
+    ):
+        raise AIServiceError("The AI returned an invalid analytics summary. Please try again.")
+    return "\n".join(f"- {item.strip()}" for item in insights)
+
+
+def parse_interview_evaluation(content):
+    try:
+        result = json.loads(_strip_json_fence(content))
+        if not isinstance(result, dict):
+            raise TypeError
         score = result["score"]
         strengths = result.get("strengths", "")
         improvements = result.get("improvements", "")
@@ -136,14 +282,19 @@ def parse_interview_evaluation(content):
         not isinstance(score, int)
         or isinstance(score, bool)
         or not 0 <= score <= 100
+        or not isinstance(strengths, str)
+        or len(strengths.strip()) > 600
+        or not isinstance(improvements, str)
+        or len(improvements.strip()) > 600
         or not isinstance(feedback, str)
         or not feedback.strip()
+        or len(feedback.strip()) > 1500
     ):
         raise AIServiceError("The AI returned an invalid interview evaluation. Please try again.")
 
     return {
         "score": score,
-        "strengths": str(strengths).strip()[:600],
-        "improvements": str(improvements).strip()[:600],
-        "feedback": feedback.strip()[:1500],
+        "strengths": strengths.strip(),
+        "improvements": improvements.strip(),
+        "feedback": feedback.strip(),
     }

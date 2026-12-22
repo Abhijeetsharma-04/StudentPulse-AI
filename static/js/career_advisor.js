@@ -10,10 +10,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const token = document.getElementById("aiCsrfToken");
   const sessionInput = document.getElementById("aiSessionId");
   const sendButton = form?.querySelector('button[type="submit"]');
-  const planButton = document.getElementById("generateAiPlan");
-  const planFocus = document.getElementById("aiPlanFocus");
-  const planStatus = document.getElementById("aiPlanStatus");
-  const planResult = document.getElementById("aiPlanResult");
   const messages = [];
   let lastFailedQuestion = "";
 
@@ -129,10 +125,10 @@ document.addEventListener("DOMContentLoaded", () => {
     log.scrollTop = log.scrollHeight;
   }
 
-  document.querySelectorAll("[data-coach-prompt]").forEach((chip) => {
+  document.querySelectorAll("[data-advisor-prompt]").forEach((chip) => {
     chip.addEventListener("click", () => {
       if (!input || input.disabled) return;
-      input.value = chip.dataset.coachPrompt;
+      input.value = chip.dataset.advisorPrompt;
       input.focus();
     });
   });
@@ -145,7 +141,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const header = document.createElement("div");
     header.className = "ai-msg-header";
     const label = document.createElement("strong");
-    label.textContent = role === "user" ? "You" : "AI Career Coach";
+    label.textContent = role === "user" ? "You" : "Career Advisor";
     header.appendChild(label);
 
     if (role === "assistant") {
@@ -164,7 +160,7 @@ document.addEventListener("DOMContentLoaded", () => {
         regenBtn.type = "button";
         regenBtn.className = "ai-msg-btn";
         regenBtn.dataset.regenerateMsg = "true";
-        regenBtn.textContent = "Regenerate";
+        regenBtn.textContent = "Refresh guidance";
         attachRegenerateHandler(regenBtn);
         actions.appendChild(regenBtn);
       }
@@ -189,8 +185,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const loader = document.createElement("div");
     loader.className = "ai-message assistant ai-typing-bubble";
     loader.id = "aiTypingIndicator";
-    loader.innerHTML = `<div class="ai-msg-header"><strong>AI Career Coach</strong></div>
-      <div class="ai-typing-dots"><span></span><span></span><span></span><em>Reviewing your readiness &amp; skills…</em></div>`;
+    loader.innerHTML = `<div class="ai-msg-header"><strong>Career Advisor</strong></div>
+      <div class="ai-typing-dots"><span></span><span></span><span></span><em>Checking your saved career goal &amp; skills…</em></div>`;
     log.append(loader);
     log.scrollTop = log.scrollHeight;
     return loader;
@@ -286,46 +282,4 @@ document.addEventListener("DOMContentLoaded", () => {
     await sendChatRequest({ regenerate: false });
   });
 
-  planButton?.addEventListener("click", async () => {
-    planButton.disabled = true;
-    planStatus.textContent = "Generating tailored roadmap tasks…";
-    planResult.hidden = true;
-    try {
-      const response = await fetch("/api/ai/growth-plan", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": token.value,
-        },
-        body: JSON.stringify({ focus: planFocus?.value || "gaps" }),
-      });
-      if (!response.ok) throw new Error(await errorMessage(response));
-      const result = await response.json();
-      const heading = document.createElement("h3");
-      heading.style.fontSize = "14px";
-      heading.textContent = result.message;
-      const list = document.createElement("ol");
-      list.style.paddingLeft = "18px";
-      list.style.marginTop = "8px";
-      result.tasks.forEach((task) => {
-        const item = document.createElement("li");
-        item.style.marginBottom = "8px";
-        const title = document.createElement("strong");
-        title.textContent = task.title;
-        const description = document.createElement("p");
-        description.className = "muted";
-        description.style.fontSize = "12.5px";
-        description.textContent = `${task.description} (${task.skill_name}, ${task.estimated_minutes} min)`;
-        item.append(title, description);
-        list.append(item);
-      });
-      planResult.replaceChildren(heading, list);
-      planResult.hidden = false;
-      planStatus.textContent = "";
-    } catch (error) {
-      planStatus.textContent = error.message;
-    } finally {
-      planButton.disabled = false;
-    }
-  });
 });

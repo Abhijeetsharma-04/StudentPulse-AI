@@ -1,6 +1,6 @@
 # StudentPulse AI
 
-A Flask and SQLite career-readiness platform that helps students identify role-specific skill gaps, build evidence, follow a growth plan, and review progress through data-backed analytics.
+A Flask career-readiness platform that uses SQLite for local development and supports PostgreSQL deployments. It helps students identify role-specific skill gaps, build evidence, follow a growth plan, and review progress through data-backed analytics.
 
 **GitHub repository:** <https://github.com/Arjun-kashyap982/StudentPulseAI>
 
@@ -8,14 +8,14 @@ A Flask and SQLite career-readiness platform that helps students identify role-s
 
 **Project title:** StudentPulse AI
 
-**Problem:** Students often need a clear, personalized answer to “What should I learn next?” for a chosen career role.
+**Project challenge:** How can a student connect a chosen career role and their recorded progress to a clear, transparent next step?
 
 **Solution:** StudentPulse AI converts a student's selected role, recorded proficiency, evidence, and assessment history into transparent readiness scores, prioritized skill gaps, recommended growth tasks, and visual progress analytics.
 
 **Technology stack:**
 
 - Python and Flask
-- SQLite
+- SQLite and PostgreSQL
 - Jinja templates, HTML, CSS, and JavaScript
 - Chart.js for account-scoped visualizations
 - Optional OpenAI-compatible Chat Completions API
@@ -29,9 +29,9 @@ A Flask and SQLite career-readiness platform that helps students identify role-s
 - REST API documentation and interactive API Explorer
 - Editable context and architecture diagrams
 
-**Repository contents:** complete source code, database initialization and migration logic, HTML/CSS/JavaScript assets, Mermaid and SVG architecture diagrams, documentation, and integration tests. Project report material is available in [docs/architecture.md](docs/architecture.md), with architecture sources in [docs/diagrams/](docs/diagrams/).
+**Repository contents:** complete source code, database initialization and migration logic, HTML/CSS/JavaScript assets, Mermaid and SVG architecture diagrams, documentation, and integration tests. Project report material is available in [docs/architecture.md](docs/architecture.md); ESE objective, evaluation, and integration evidence is in [docs/ese-evidence-and-evaluation.md](docs/ese-evidence-and-evaluation.md), with editable architecture sources in [docs/diagrams/](docs/diagrams/).
 
-**Viva-ready scope:** The implementation uses deterministic, rules-based scoring rather than a predictive machine-learning model. Optional AI features are limited to server-side coaching, growth-task generation, and explanations. No API key is stored in the browser or SQLite database.
+**Viva-ready scope:** The implementation uses deterministic, rules-based scoring rather than a predictive machine-learning model. Career Advisor is rules-based; optional provider-backed features generate growth tasks, analytics explanations, and mock-interview questions/evaluations. No API key is stored in the browser or application database.
 
 ## Run on Windows
 
@@ -45,37 +45,62 @@ A Flask and SQLite career-readiness platform that helps students identify role-s
    The script creates `.venv` and installs dependencies if needed. The first local startup generates a private `.env` secret key that is reused on later launches.
 3. Open <http://127.0.0.1:5000>.
 
-In development, Flask creates `instance\studentpulse.sqlite3` and the clearly labeled demo accounts on first startup. On login, **Keep me signed in on this device** creates a signed session cookie that lasts up to 30 days; uncheck it for a browser-session-only login. The `.env` secret is local-only and ignored by Git. Production defaults disable debug mode, demo account seeding, and public faculty registration.
+In development, Flask creates `instance\studentpulse.sqlite3`, seeds the sample student profile, and creates a faculty test account on first startup. The faculty account has no assigned students. On login, **Keep me signed in on this device** creates a signed session cookie that lasts up to 30 days; uncheck it for a browser-session-only login. The `.env` secret is local-only and ignored by Git. Production defaults disable debug mode, demo account seeding, and public faculty registration. Existing signed-in browsers will need to log in once after upgrading because the new session-version check intentionally rejects older cookies.
 
 To restore the demo profile, sign in as the demo account and choose **Settings → Reset demo data**, or run:
 
 ```powershell
-flask --app app reset-demo
+.\.venv\Scripts\python.exe -m flask --app app reset-demo
 ```
 
-### Optional AI features
+### Career Advisor and optional provider-backed features
 
-The AI Career Coach is disabled unless you configure a provider key. In PowerShell, set the key before starting the Flask app:
+Career Advisor is an interactive, rules-based feature that uses the signed-in student's saved career goal, readiness, and skill gaps to offer skill, placement, resume, and interview guidance. It works without an AI provider or `AI_API_KEY`. Messages and replies are stored in the application database per account and conversation; they are not sent to an external AI service.
+
+Optional provider-backed features include growth-plan generation, analytics explanations, and mock-interview question generation/evaluation. To enable those features, set a provider key in PowerShell before starting the Flask app:
 
 ```powershell
 $env:AI_API_KEY = "your-provider-key"
-python app.py
+.\.venv\Scripts\python.exe app.py
 ```
 
-By default, the app uses the OpenAI API and `gpt-4o-mini`. Set `AI_BASE_URL` and `AI_MODEL` in the server environment to use a compatible provider. Never put a real key in `.env.example`, source control, or browser code. For a hosted deployment, configure these values as private environment variables in the hosting service.
+By default, the app uses the OpenAI API and `gpt-4o-mini`. Set `AI_BASE_URL` and `AI_MODEL` in the server environment to use a compatible provider. `AI_TIMEOUT_SECONDS` defaults to 30 and accepts values from 1 to 120. Never put a real key in `.env.example`, source control, or browser code. For a hosted deployment, configure these values as private environment variables in the hosting service.
 
-The integration speaks the OpenAI-compatible Chat Completions protocol; it does not include a Gemini-specific client. Gemini can only be used if you configure a compatible endpoint and model. The AI Coach sends the selected career goal, role-skill names and levels, and chat messages to that provider. It excludes account identity, college, profile notes, and skill evidence. Chat messages are not saved to the app database.
+The provider integration uses the OpenAI-compatible Chat Completions protocol; it does not include a Gemini-specific client. Gemini can only be used with a compatible endpoint and model. Provider prompts treat user-supplied content as untrusted data and request constrained text or JSON; response envelopes and feature-specific outputs are validated before display or persistence. Growth-plan prompts include the selected career goal, readiness, role-skill gaps, assessment/calibration aggregates, and review-due skill names. Analytics explanations send selected-role skill alignment and assessment/task aggregates. Mock-interview prompts send the role, selected skill and difficulty, plus the question and answer when evaluating. These provider features exclude account identity, college, profile notes, project descriptions, and skill evidence; an interview answer is sent because it is required for evaluation. Provider timeouts, throttling, outages, and invalid responses produce explicit errors instead of fabricated output. Readiness scoring, dashboard recommendations, Career Advisor guidance, analytics calculations, interventions, and adaptive tasks are deterministic rules-based features, not LLM output. Chat retention is account-scoped and opt-in cleanup is described below.
 
-### Faculty demo account
+### Student data and retention
 
-- **Email:** `demo@studentpulse.ai`
-- **Password:** `Demo1234!`
+The configured SQLite or PostgreSQL database stores account name and email, a Werkzeug password hash, role and verification/session-version fields; profile and academic/career details; skill levels and evidence; project and certification records; manually entered assessments and self-reported confidence; growth tasks and activity; faculty feedback; and per-account Career Advisor conversations. Passwords are never stored in plaintext. Email-verification and password-reset tokens are high-entropy, one-time values; only their SHA-256 hashes and expiry/consumption metadata are stored. Faculty student records remain limited to explicitly assigned students.
 
-The demo profile name, certificate issuer, project URLs, and activity are explicitly sample/demo information. Links use `example.com` and do not claim to be real credentials or hosted work.
+Career Advisor conversation history is retained until a student clears a thread, deletes their account, or an administrator configures and runs the opt-in cleanup described above. No automatic purge runs at startup. Career Advisor messages are not sent to an external AI provider. Other student records are retained until the student deletes their account or an operator handles them under the deployment's retention policy. Email and optional AI-provider services are external processors when configured; review their policies and contract terms before sending real student data.
+
+### Email verification and password recovery
+
+New self-service accounts must verify ownership of their email before they can log in. Password recovery uses one-time links that expire after one hour. The app stores only SHA-256 token hashes and does not print verification or reset links to logs. Existing accounts are kept usable as verified during schema migration.
+
+Configure outbound SMTP and the public application URL in private environment variables before allowing registration:
+
+```text
+MAIL_SERVER=<SMTP hostname>
+MAIL_PORT=587
+MAIL_USERNAME=<SMTP username, if required>
+MAIL_PASSWORD=<SMTP password, if required>
+MAIL_DEFAULT_SENDER=StudentPulse AI <no-reply@example.com>
+MAIL_USE_TLS=1
+MAIL_USE_SSL=0
+PUBLIC_BASE_URL=https://your-public-hostname
+```
+
+In production, use HTTPS for `PUBLIC_BASE_URL` and TLS or SSL for SMTP. Registration is blocked with a setup message if email delivery is not configured. If mail delivery fails after an account is created, that account remains unverified and can request another verification message once email service is available. Tests use an in-process mail capture and never send real email.
+
+### Development demo data
+
+When `SEED_DEMO_DATA` is enabled, the login page provides demo-fill buttons for the seeded student and faculty accounts. Demo seeding is disabled in production. The demo profile name, certificate issuer, project URLs, and activity are sample information; links use `example.com` and do not claim to be real credentials or hosted work.
 
 ## Features
 
-- Registration, login, logout, Werkzeug password hashing, and account-scoped data.
+- Email-verified registration, login/logout, hashed one-time password recovery, Werkzeug password hashing, and account-scoped data.
+- Password changes and resets invalidate existing sessions. Account deletion requires the current password and an explicit `DELETE` confirmation, then removes associated records.
 - Student profile (including programming languages), career-goal selection, role requirements, and proficiency/evidence management.
 - Skills CRUD, including edit and delete.
 - Transparent gap analysis with strong, developing, and missing skill categories.
@@ -84,8 +109,9 @@ The demo profile name, certificate issuer, project URLs, and activity are explic
 - Private assessment log with score and confidence history, skill-focused trends, monthly performance charts, and assessment CRUD.
 - Database-backed analytics: skill and career-signal radar charts, activity area chart and heatmap, assessment trends, goal progress, and growth-plan completion.
 - Interactive what-if readiness simulator. Slider changes are client-side only and never update saved skill levels.
-- Optional AI analytics explanations based on limited score summaries; the provider key stays server-side.
-- Optional AI career-coach chat and AI-generated growth tasks, served by Flask and saved to SQLite.
+- Optional provider-generated analytics explanations, growth plans, and mock interview questions/evaluations; the provider key stays server-side and responses are validated.
+- Deterministic readiness, recommendations, interventions, and adaptive tasks remain available when AI is unconfigured or unavailable. They are labeled as rules-based rather than AI-generated.
+- Career Advisor conversations are handled by Flask and saved per account in the configured SQLite or PostgreSQL database. Provider-generated growth plans are a separate feature and are validated before use. Conversation retention cleanup is opt-in.
 - Generated starter growth plans, editable custom tasks, priorities, estimates, completion tracking, and activity history.
 - Optional task deadlines, overdue/upcoming dashboard lists, editable weekly learning goals, and rolling seven-day completion tracking.
 - Add/edit/remove projects and certifications; profile data is used as career evidence.
@@ -101,20 +127,26 @@ The demo profile name, certificate issuer, project URLs, and activity are explic
 ```text
 app.py                    Flask entry point
 run.bat                   One-click Windows setup and local launcher
+api/index.py              Vercel WSGI entry point
+pythonanywhere_wsgi.py    PythonAnywhere WSGI entry point
+vercel.json               Vercel routing and build configuration
 studentpulse/
-  __init__.py             App factory, setup, and CLI command
-  db.py                   SQLite schema, role catalog, assessments, demo data, activity helpers
-  routes.py               Authentication and application routes
-  ai.py                   Server-side AI provider client and growth-task validation
-  services.py             Readiness, recommendations, analytics, and evidence-map calculations
-templates/                Reusable Jinja templates, assessment log, API Explorer, and diagrams
-docs/                     MCA report notes and editable Mermaid architecture/API diagrams
-static/css/style.css      Responsive premium UI, diagrams, and reduced-motion styles
-static/js/app.js          Navigation, reveal motion, role selection, confirmations, flash behavior
-static/js/api_explorer.js Same-origin REST API preview interactions
-static/js/analytics.js    Charts, hypothetical readiness simulator, and optional AI insights
-static/images/            Locally hosted, responsive career and empty-state SVG illustrations
-tests/test_app.py         Focused integration tests
+  __init__.py             App factory, configuration, and CLI commands
+  db.py                   SQLite/PostgreSQL schemas, migrations, seed data, and DB helpers
+  database.py             SQLite/PostgreSQL connection compatibility
+  routes.py               Authentication, student, faculty, and API routes
+  account_security.py     Verification, password recovery, and account lifecycle logic
+  mailer.py               Configured email delivery
+  extensions.py           Shared Flask extensions, including rate limiting
+  ai.py                   Optional provider client and response validation
+  services.py             Readiness, recommendations, analytics, and evidence calculations
+templates/                Jinja pages, including Career Advisor, faculty, and interview workflows
+static/css/               Responsive application styles and reduced-motion behavior
+static/js/                Navigation, charts, API Explorer, Career Advisor, and growth-plan behavior
+static/images/            Architecture diagrams and local SVG illustrations
+docs/                     Architecture notes and editable Mermaid diagrams
+scripts/                  SQLite-to-PostgreSQL migration utility
+tests/                    SQLite-focused integration tests and opt-in PostgreSQL workflows
 instance/                 Local SQLite database (created at runtime; not committed)
 ```
 
@@ -126,11 +158,11 @@ Each career pathway has a small, editable-in-code list of required skills and ta
 
 A missing skill has level 0 and therefore scores 0. Readiness is the arithmetic mean of the required-skill scores, rounded to the nearest whole percentage. A level above the target cannot earn more than 100% for that skill. A gap is **Strong** when the current level meets the target, **Developing** when it is present but below target, and **Missing** when it has not been recorded. A missing skill with a target of Intermediate or Advanced is marked High priority; other gaps are Medium. The gap page shows the reason each role skill matters.
 
-The dashboard and gap-analysis recommendations are transparent, deterministic rules. The optional AI Career Coach can answer questions and generate validated growth tasks. Analytics also offers an optional AI explanation using the selected role, role-skill levels, assessment categories, scores, confidence ratings, and focused-skill trend labels. It excludes account identity, college, free-text notes, project text, and certificate details. To enable AI, set `AI_API_KEY` in the server environment; `AI_BASE_URL` and `AI_MODEL` optionally select an OpenAI-compatible endpoint and model. The API key is never sent to the browser or stored in SQLite. Review your provider's privacy and retention policies before enabling it. Without a configured key, saved-data analytics and all non-AI features continue to work.
+The dashboard and gap-analysis recommendations, readiness scores, Career Advisor responses, interventions, and adaptive plan suggestions are transparent, deterministic rules; they are not generated by an LLM. Optional provider-backed features are generated growth plans, analytics explanations, and mock-interview question generation/evaluation. Provider responses are validated, and failures do not produce invented fallback answers. Analytics and interview prompts exclude account identity, college, profile notes, project text, and certificate details; the interview answer itself is sent when required for evaluation. To enable provider-backed features, set `AI_API_KEY` in the server environment; `AI_BASE_URL`, `AI_MODEL`, and `AI_TIMEOUT_SECONDS` configure an OpenAI-compatible endpoint, model, and bounded request timeout. The API key is never sent to the browser or stored in the application database. Career Advisor chat is handled locally and does not use this key. Review your provider's privacy and retention policies before enabling external processing.
 
 ## Pages
 
-Landing, registration, login, dashboard, profile, career goals, skills, skill gap analysis, growth plan, projects, certifications, assessment log, progress intelligence, API Explorer, settings, and system architecture. Protected pages require login.
+Landing, registration, login, dashboard, profile, career goals, skills, skill gap analysis, Career Advisor, growth plan, projects, certifications, assessment log, progress intelligence, mock interviews, faculty dashboard and assigned-student reports, API Explorer, settings, and system architecture. Protected pages require login.
 
 ## REST API
 
@@ -142,7 +174,7 @@ The read-only `/api/v1` endpoints use the signed-in StudentPulse session and ret
 - `GET /api/v1/analytics` returns chart-ready, account-scoped skill, activity, assessment, and goal aggregates.
 - `GET /api/v1/openapi.json` serves the OpenAPI 3.1 schema.
 
-Open **API Explorer** after signing in to try each endpoint. The OpenAPI document is public; student data endpoints return JSON `401` without a valid session. These v1 endpoints are read-only. The optional AI `POST` routes are documented separately and still require CSRF protection and server-side provider configuration.
+Open **API Explorer** after signing in to try each endpoint. The OpenAPI document is public; student data endpoints return JSON `401` without a valid session. These v1 endpoints are read-only. The Career Advisor chat `POST` endpoint is rules-based and does not require a provider key; other provider-backed generation endpoints require CSRF protection and a configured server-side provider.
 
 ## Context diagram and system architecture
 
@@ -158,15 +190,84 @@ The diagrams below describe the **implemented release**, not the proposed future
 
 ## Tests
 
-Run the integration tests with:
+Run the full test suite from the project root with the project virtual environment:
 
 ```powershell
-python -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
+
+The ESE evidence document records the current automated result, source-backed career-readiness framing, evaluation limitations, integration status, and verifiable Copilot commit evidence: [`docs/ese-evidence-and-evaluation.md`](docs/ese-evidence-and-evaluation.md).
+
+PostgreSQL workflow tests are opt-in. Point `TEST_DATABASE_URL` only at a disposable PostgreSQL database (never production) and run:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://USER:PASSWORD@TEST-HOST/DATABASE?sslmode=require"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_postgres.py -v
+```
+
+Without `TEST_DATABASE_URL`, the PostgreSQL schema/query-translation tests still run, but the live database workflow tests are skipped. The test suite does not verify a hosted Neon/Vercel deployment or connect to a Redis service; validate those integrations separately against disposable/staging services.
+
+The assignment migration unit tests use temporary SQLite databases and mocked PostgreSQL responses. For a live migration test, set `TEST_MIGRATION_DATABASE_URL` to a separate, disposable, empty PostgreSQL database whose name ends in `_migration_test`, then run:
+
+```powershell
+$env:TEST_MIGRATION_DATABASE_URL = "postgresql://USER:PASSWORD@TEST-HOST/studentpulse_migration_test?sslmode=require"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_migration.py -v
+```
+
+That test migrates fixture records and removes only the fixture users afterward; it leaves the created schema and role catalog in place. Dispose of the dedicated test database after use. Do not point either PostgreSQL test variable at production or a database containing records that must be preserved.
+
+## SQLite to Neon PostgreSQL migration
+
+The application supports SQLite for local development and PostgreSQL through `DATABASE_URL` for production.
+
+Create a verified backup and run the source inspection without writing to PostgreSQL:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/migrate_sqlite_to_postgres.py --backup-only
+.\.venv\Scripts\python.exe scripts/migrate_sqlite_to_postgres.py --dry-run
+```
+
+After creating a Neon database and configuring `DATABASE_URL`, perform the real migration. The command creates the PostgreSQL schema additively if needed:
+
+```powershell
+$env:DATABASE_URL = "postgresql://USER:PASSWORD@POOLER-HOST/DATABASE?sslmode=require"
+.\.venv\Scripts\python.exe scripts/migrate_sqlite_to_postgres.py --database-url $env:DATABASE_URL
+```
+
+The migration script:
+
+- Creates a timestamped backup under `backups/`, which is excluded from Git.
+- Verifies SQLite integrity and foreign keys.
+- Reports source row counts for each included table.
+- Refuses to write into non-empty destination tables in its migration list (the seeded `role_skills` catalog is merged with conflict-ignore behavior); it does not provide a rerun/overwrite option.
+- Preserves primary keys and relationships for the tables it migrates, including `faculty_student_assignments` and each assignment's `assigned_at` timestamp when that column is present. For older SQLite sources that predate the assignment table, the migration treats it as empty and does not create or infer assignments.
+- Verifies migrated faculty/student assignment pairs, both user references, the composite primary key, the self-assignment check, the cascading foreign keys, and the student lookup index. The PostgreSQL schema is created additively; this verification does not replace a live migration test against a disposable PostgreSQL database.
+- Never drops or truncates tables.
+- Resets PostgreSQL ID sequences.
+- Verifies destination counts and listed PostgreSQL foreign-key references.
+
+Use the **pooled Neon connection URL** for Vercel. For a bulk migration, Neon may also offer a direct URL for the migration process. Do not put credentials in `.env.example`, source code, or GitHub.
+The application opens a short-lived PostgreSQL connection per Flask request and closes it during request teardown; Neon’s pooled endpoint provides server-side pooling for Vercel’s serverless workers.
+
+### Vercel configuration
+
+In **Vercel Project Settings → Environment Variables**, configure:
+
+```text
+DATABASE_URL=<Neon pooled PostgreSQL connection URL>
+RATELIMIT_STORAGE_URI=<Redis URL, preferably rediss:// with TLS>
+APP_ENV=production
+SECRET_KEY=<at least 32 random characters>
+SEED_DEMO_DATA=0
+ALLOW_FACULTY_REGISTRATION=0
+FLASK_DEBUG=0
+```
+
+Apply `DATABASE_URL` to Production and, if needed, Preview and Development environments. Redeploy after saving the variable.
 
 ## Production deployment baseline
 
-The app currently uses SQLite; PostgreSQL is recommended for a real multi-user production service but is **not yet supported by this codebase**. Do not point `DATABASE_PATH` at a PostgreSQL URL. SQLite deployments need a persistent local disk and are best suited to a single application instance. Serverless `/tmp` storage is not durable.
+The app supports PostgreSQL through `DATABASE_URL` and SQLite through `DATABASE_PATH`. Neon PostgreSQL is the recommended production database for Vercel. SQLite deployments need a persistent local disk and are best suited to a local or single-instance service. Serverless `/tmp` SQLite storage is not durable.
 
 Set these private hosting environment variables before startup:
 
@@ -176,13 +277,55 @@ SECRET_KEY=<at least 32 random characters; generate 64 with Python secrets.token
 FLASK_DEBUG=0
 SEED_DEMO_DATA=0
 ALLOW_FACULTY_REGISTRATION=0
-DATABASE_PATH=<absolute path on persistent disk>
+DATABASE_URL=<Neon pooled PostgreSQL connection URL>
+RATELIMIT_STORAGE_URI=<Redis URL, preferably rediss:// with TLS>
 TRUSTED_HOSTS=<your public hostname>
+MAIL_SERVER=<SMTP hostname>
+MAIL_PORT=587
+MAIL_USERNAME=<SMTP username, if required>
+MAIL_PASSWORD=<SMTP password, if required>
+MAIL_DEFAULT_SENDER=StudentPulse AI <no-reply@example.com>
+MAIL_USE_TLS=1
+MAIL_USE_SSL=0
+PUBLIC_BASE_URL=https://<your public hostname>
+AI_CHAT_RETENTION_DAYS=0
 ```
 
-Production startup refuses a missing or short secret, forces debug off, disables sample/demo credentials, requires HTTPS cookies, and adds baseline security headers plus `/healthz` for a database readiness check. The app also caps request bodies at 2 MiB. Do not enable sample-data seeding or public faculty registration for real student accounts. Create faculty users from a trusted deployment console using `flask --app app create-faculty`; it prompts for credentials without echoing the password.
+Production startup refuses a missing or short secret and refuses to start without a Redis-backed `RATELIMIT_STORAGE_URI` (`redis://` or `rediss://`). Configure a managed Redis service reachable by every app instance; the in-memory development fallback is disabled in production, including when Redis is unavailable. Use TLS (`rediss://`) and keep credentials in private hosting environment variables. Rate-limit thresholds can be tuned with `RATE_LIMIT_*` environment variables; defaults and endpoint scopes are listed below.
 
-Before accepting real student information, additionally configure managed backups and restore testing, TLS, monitoring/error alerts, and a privacy/retention policy. The present code still needs a PostgreSQL adapter and schema migration workflow before it can use PostgreSQL.
+The app forces debug off, disables sample/demo credentials, requires HTTPS cookies, and adds baseline security headers plus `/healthz` for a database readiness check. It also caps request bodies at 2 MiB. Do not enable sample-data seeding or public faculty registration for real student accounts. Create faculty users from a trusted deployment console using `flask --app app create-faculty`; it prompts for credentials without echoing the password.
+
+SMTP must be explicitly configured for email verification and password recovery. A positive `AI_CHAT_RETENTION_DAYS` value does not schedule deletion itself: configure a trusted scheduler to invoke `flask --app app purge-ai-chat` at the chosen cadence. With the default value `0`, the command is a no-op and existing conversations remain stored until a user clears them or deletes their account. No startup or migration code purges chat.
+
+Limits use Flask's `REMOTE_ADDR`; configure the hosting proxy to provide the actual client address. Do not trust arbitrary client-supplied `X-Forwarded-For` values.
+
+### Application rate limits
+
+Limits are per client IP and use the shared Redis backend in production. Login counts failed attempts; registration counts all submissions. Password limits apply to password changes, AI limits apply to provider-backed endpoints, and the general API limit applies to account analytics/read endpoints.
+
+| Environment variable | Default | Scope |
+| --- | --- | --- |
+| `RATE_LIMIT_LOGIN` | `5 per minute` | Failed login attempts |
+| `RATE_LIMIT_REGISTRATION` | `5 per hour` | Registration submissions |
+| `RATE_LIMIT_PASSWORD` | `5 per hour` | Password changes |
+| `RATE_LIMIT_AI_CHAT` | `20 per hour` | Career Advisor conversations |
+| `RATE_LIMIT_AI_GROWTH_PLAN` | `6 per hour` | AI growth-plan generation |
+| `RATE_LIMIT_AI_ANALYTICS` | `12 per hour` | AI analytics explanations |
+| `RATE_LIMIT_AI_INTERVIEW` | `10 per hour` | Mock interview question generation and evaluation |
+| `RATE_LIMIT_EXPENSIVE_API` | `60 per minute` | Readiness, portfolio, roadmap, analytics, and digital-twin API reads |
+
+Development uses process-local memory storage if `RATELIMIT_STORAGE_URI` is unset. Do not use this fallback in a production or multi-worker deployment. Requests over the limit receive HTTP 429; API routes return a generic JSON message and browser routes show a retry message.
+
+Faculty can access only students explicitly assigned by a trusted operator. After creating both accounts, grant or revoke access from the deployment console:
+
+```text
+flask --app app assign-student --faculty-email faculty@example.edu --student-email student@example.edu
+flask --app app unassign-student --faculty-email faculty@example.edu --student-email student@example.edu
+```
+
+Assignments are not inferred or created during startup, including for demo accounts. An unassigned faculty account sees an empty cohort.
+
+Before accepting real student information, configure managed backups and restore testing, TLS, monitoring/error alerts, SMTP, and a reviewed privacy/retention policy.
 
 ## Publish a demo on PythonAnywhere
 
@@ -201,7 +344,7 @@ Before accepting real student information, additionally configure managed backup
 
 3. Set the web app's virtualenv to `/home/YOUR_USERNAME/StudentPulseAI/.venv`.
 4. Open the WSGI configuration file from the Web tab. Replace its contents with `pythonanywhere_wsgi.py`, then set `STUDENTPULSE_PROJECT_DIR` to `/home/YOUR_USERNAME/StudentPulseAI`, set `APP_ENV=production`, and set a random `SECRET_KEY` before the `from app import app` line. Do not put that secret in this repository. Ensure `DATABASE_PATH` points to persistent storage if it is outside the checked-out project.
-5. Optionally add `AI_API_KEY`, `AI_BASE_URL`, and `AI_MODEL` as private environment variables in the hosting service to enable the AI Career Coach. Reload the web app. Demo seeding is off in production by default; create a normal student account through registration. To use faculty features, provision faculty accounts from a trusted console with the `create-faculty` Flask command. Never use sample demo credentials for real data.
+5. Optionally add `AI_API_KEY`, `AI_BASE_URL`, and `AI_MODEL` as private environment variables in the hosting service to enable provider-generated growth plans, analytics explanations, and mock-interview features. Career Advisor does not require a provider key. Reload the web app. Demo seeding is off in production by default; create a normal student account through registration. To use faculty features, provision faculty accounts from a trusted console with the `create-faculty` Flask command and explicitly assign each student with `assign-student`. Never use sample demo credentials for real data.
 
 The included WSGI entry point requires a production `SECRET_KEY`, enables secure session-cookie settings, and enables CSRF protection on form submissions. PythonAnywhere account setup and its current free/paid limits are managed by the hosting provider; review them before relying on the service for long-term data.
 
@@ -211,10 +354,10 @@ The included WSGI entry point requires a production `SECRET_KEY`, enables secure
 - The proof map uses exact text mentions in saved skill notes, project technologies, and certification names; missing or incorrect wording can create false negatives or matches. It does not verify a skill or credential.
 - Assessment history is entered by the student; the app does not deliver quizzes or independently validate scores. Activity charts count saved account events, not study minutes.
 - Self-reported proficiency and evidence are not independently verified; scores are guidance, not hiring predictions.
-- Dashboard recommendations remain rules-based. AI-generated chat and growth tasks are clearly labeled; an external provider requires an API key and processes the limited context described above.
+- Dashboard recommendations and Career Advisor guidance remain rules-based. Provider-generated growth tasks, analytics explanations, and mock-interview content require an API key and process the limited context described above.
 - Chart.js and the typography are loaded from CDNs; data entry and server-rendered pages still work without those assets, but charts/fonts may not load offline.
-- The Vercel SQLite adapter stores its database under `/tmp`, which is temporary serverless storage; do not rely on Vercel for durable student accounts or progress. Use a persistent database integration before treating a hosted deployment as production.
-- This is a student demonstration, not a fully operated production service. Account recovery, rate limiting, operational monitoring, backups, and a reviewed privacy policy remain future work.
+- If a non-production Vercel run falls back to SQLite, its default database path is `/tmp/studentpulse.sqlite3`, which is temporary serverless storage. Production Vercel startup requires `DATABASE_URL`; use PostgreSQL for durable student accounts and progress.
+- This is a student demonstration, not a fully operated production service. Production operations still require monitored SMTP and AI-provider configuration, scheduled retention cleanup if desired, managed backups, restore testing, and a reviewed privacy policy.
 
 ## Suggested viva demonstration
 
@@ -226,4 +369,4 @@ The included WSGI entry point requires a production `SECRET_KEY`, enables secure
 6. Add a project/certification, then show the activity history and evidence.
 7. Reset demo data from Settings and clarify that all suggestions are rules-based, not external AI output.
 8. Show the weekly learning goal, complete a task, and point out that weekly progress, deadlines, and earned milestones come from saved records.
-9. Open **System Architecture** to explain Flask, SQLite, the deterministic readiness logic, and the optional AI provider.
+9. Open **System Architecture** to explain Flask, SQLite/PostgreSQL storage, deterministic Career Advisor guidance, and the separate optional provider-backed features.

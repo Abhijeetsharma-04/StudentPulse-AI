@@ -7,7 +7,7 @@
   <div>
     <span class="eyebrow">SKILL INTELLIGENCE</span>
     <h1>Skills, evidence &amp; retention</h1>
-    <p>Track proficiency across role-required and general competencies, link project and assessment proof, and monitor practice recency.</p>
+    <p>Track proficiency across role-required and general competencies, link project and assessment proof, and monitor practice recency. Practice and activity suggestions use deterministic rules, not AI generation.</p>
   </div>
   <div class="heading-actions">
     <a class="button button-secondary" href="{{ url_for('main.gap_analysis') }}">Skill Gap Map &rarr;</a>
@@ -53,7 +53,9 @@
           <span class="muted">Role target: {{ skill.role_match.target_label }}</span>
           <strong class="tabular">{{ skill.role_match.score|round(0)|int }}%</strong>
         </div>
-        <div class="progress-track thin"><i class="{{ skill.role_match.status|lower }}" style="width:{{ skill.role_match.score }}%"></i></div>
+        <div class="progress-track thin" data-progress-bar role="progressbar" aria-label="Role skill proficiency" aria-valuemin="0" aria-valuemax="100">
+          <i class="{{ skill.role_match.status|lower }}" data-progress-width="{{ skill.role_match.score }}"></i>
+        </div>
       </div>
       {% else %}
       <div>
@@ -61,7 +63,9 @@
           <span class="muted">Proficiency indicator</span>
           <strong class="tabular">{{ (skill['level'] / 3 * 100)|round(0)|int }}%</strong>
         </div>
-        <div class="progress-track thin"><i class="developing" style="width:{{ (skill['level'] / 3 * 100)|round(0)|int }}%"></i></div>
+        <div class="progress-track thin" data-progress-bar role="progressbar" aria-label="Skill proficiency" aria-valuemin="0" aria-valuemax="100">
+          <i class="developing" data-progress-width="{{ (skill['level'] / 3 * 100)|round(0)|int }}"></i>
+        </div>
       </div>
       {% endif %}
 
@@ -80,7 +84,7 @@
       {% endif %}
 
       <div class="skill-activity-tip">
-        <strong>Next activity:</strong> {{ skill.recommended_activity }}
+        <strong>Rule-based next activity:</strong> {{ skill.recommended_activity }}
       </div>
 
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:12px;border-top:1px solid var(--border);">

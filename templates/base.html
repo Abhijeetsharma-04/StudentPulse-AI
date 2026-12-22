@@ -94,8 +94,8 @@
 
           <div class="nav-group">
             <div class="nav-label">INTELLIGENCE</div>
-            <a class="nav-link {% if request.endpoint == 'main.ai_coach' %}active{% endif %}" href="{{ url_for('main.ai_coach') }}" title="AI Career Coach">
-              <span class="nav-icon">{{ icon('coach', 17) }}</span><span class="nav-text">AI Career Coach</span>
+            <a class="nav-link {% if request.endpoint == 'main.career_advisor' %}active{% endif %}" href="{{ url_for('main.career_advisor') }}" title="Career Advisor">
+              <span class="nav-icon">{{ icon('coach', 17) }}</span><span class="nav-text">Career Advisor</span>
             </a>
             <a class="nav-link {% if request.endpoint == 'main.analytics' %}active{% endif %}" href="{{ url_for('main.analytics') }}" title="Progress Intelligence">
               <span class="nav-icon">{{ icon('analytics', 17) }}</span><span class="nav-text">Progress Intelligence</span>
@@ -174,9 +174,9 @@
           </button>
 
           {% if g.user.role != 'faculty' %}
-          <a class="button button-small button-ai topbar-quick-cta" href="{{ url_for('main.ai_coach') }}">
+          <a class="button button-small button-ai topbar-quick-cta" href="{{ url_for('main.career_advisor') }}">
             {{ icon('sparkles', 14) }}
-            <span>AI Coach</span>
+            <span>Career Advisor</span>
           </a>
 
           <details class="topbar-popover notification-popover">
@@ -310,7 +310,7 @@
           ('skills', 'Skills Intelligence'),
           ('gap_analysis', 'Skill Gap Analysis'),
           ('growth_plan', 'Growth Plan & Learning Calendar'),
-          ('ai_coach', 'AI Career Coach'),
+          ('career_advisor', 'Career Advisor'),
           ('analytics', 'Progress Intelligence Center'),
           ('mock_interview', 'AI Mock Interview Studio'),
           ('projects', 'Projects Portfolio'),

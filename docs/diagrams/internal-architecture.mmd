@@ -14,10 +14,11 @@ flowchart TB
             growth["Growth-plan & task service<br/>Editable tasks · priorities · deadlines"]
             portfolio["Projects & certifications<br/>User-scoped evidence CRUD"]
             analytics["Dashboard & analytics<br/>Saved-data metrics · chart data"]
-            coach["Optional AI Career Coach<br/>Chat guidance · validated AI growth tasks"]
+            careerAdvisor["Career Advisor<br/>Personalized rules-based career guidance"]
+            providerAi["Optional provider-backed features<br/>Generated plans · analytics · interview practice"]
         end
 
-        db[("SQLite<br/>users · profiles · role_skills<br/>skills · projects · certifications<br/>tasks · activities")]
+        db[("SQLite / PostgreSQL<br/>Account-scoped student records<br/>Explicit faculty-student assignments")]
     end
 
     ai["Optional AI endpoint<br/>OpenAI-compatible Chat Completions<br/>No Gemini-specific adapter"]
@@ -35,7 +36,7 @@ flowchart TB
     services <-->|"Account-scoped reads and writes"| db
     career -->|"Google skill-search URLs shown in UI"| frontend
     frontend <-->|"Student follows links in browser;<br/>no application API request"| resourceSites
-    coach <-->|"Optional prompt + selected career/skill context<br/>and chat messages / generated response"| ai
+    providerAi <-->|"Limited context for generated plans,<br/>analytics, and mock interviews"| ai
 
     classDef user fill:#14283a,stroke:#76adf4,color:#edf4f8,stroke-width:2px
     classDef app fill:#102736,stroke:#34d6c3,color:#edf4f8,stroke-width:2px
@@ -47,7 +48,7 @@ flowchart TB
     class routes app
     class restApi,openapi app
     class assessmentHistory module
-    class auth,career,growth,portfolio,analytics,coach module
+    class auth,career,growth,portfolio,analytics,careerAdvisor,providerAi module
     class db data
     class ai,resourceSites external
     class future future

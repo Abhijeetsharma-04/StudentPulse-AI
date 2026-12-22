@@ -13,6 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
       button.title = `Switch to ${nextTheme} theme`;
       if (icon) icon.textContent = theme === "dark" ? "☀" : "☾";
     });
+    document.dispatchEvent(new CustomEvent("studentpulse:themechange", { detail: { theme } }));
   };
 
   applyTheme(document.documentElement.dataset.theme || "light");
@@ -22,27 +23,65 @@ document.addEventListener("DOMContentLoaded", () => {
       localStorage.setItem("studentpulse-theme", nextTheme);
       applyTheme(nextTheme);
     });
-
-    // Animated numeric counters, reduced automatically for motion-sensitive users.
-    document.querySelectorAll("[data-counter]").forEach((counter) => {
-      const target = Number(counter.dataset.counter);
-      if (!Number.isFinite(target) || target < 0) return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        counter.innerHTML = `${target}<small>%</small>`;
-        return;
-      }
-      const duration = 700;
-      const startedAt = performance.now();
-      const tick = (now) => {
-        const progress = Math.min((now - startedAt) / duration, 1);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        const suffix = counter.dataset.counterSuffix || "%";
-        counter.innerHTML = `${Math.round(target * eased)}<small>${suffix}</small>`;
-        if (progress < 1) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
   });
+
+  // Animated numeric counters, reduced automatically for motion-sensitive users.
+  document.querySelectorAll("[data-counter]").forEach((counter) => {
+    const target = Number(counter.dataset.counter);
+    if (!Number.isFinite(target) || target < 0) return;
+    const suffix = counter.dataset.counterSuffix || "%";
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      counter.innerHTML = `${target}<small>${suffix}</small>`;
+      return;
+    }
+    const duration = 700;
+    const startedAt = performance.now();
+    const tick = (now) => {
+      const progress = Math.min((now - startedAt) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      counter.innerHTML = `${Math.round(target * eased)}<small>${suffix}</small>`;
+      if (progress < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+
+  document.querySelectorAll("[data-progress-bar]").forEach((progressBar) => {
+    const fill = progressBar.querySelector("[data-progress-width]");
+    if (!fill) return;
+    const requestedWidth = Number(fill.dataset.progressWidth);
+    const width = Number.isFinite(requestedWidth)
+      ? Math.min(100, Math.max(0, requestedWidth))
+      : 0;
+    fill.style.width = `${width}%`;
+    progressBar.setAttribute("aria-valuenow", String(width));
+  });
+
+  const syncChartTheme = () => {
+    if (!window.Chart) return;
+    const styles = getComputedStyle(document.documentElement);
+    const text = styles.getPropertyValue("--text-muted").trim();
+    const secondaryText = styles.getPropertyValue("--text-secondary").trim();
+    const grid = styles.getPropertyValue("--border").trim();
+    Chart.defaults.color = text;
+    Object.values(Chart.instances).forEach((chart) => {
+      chart.options.color = text;
+      if (chart.options.scales) {
+        Object.values(chart.options.scales).forEach((scale) => {
+          scale.ticks.color = text;
+          if (scale.grid) scale.grid.color = grid;
+          if (scale.border) scale.border.color = grid;
+          if (scale.angleLines) scale.angleLines.color = grid;
+          if (scale.pointLabels) scale.pointLabels.color = secondaryText;
+        });
+      }
+      if (chart.options.plugins?.legend?.labels) {
+        chart.options.plugins.legend.labels.color = text;
+      }
+      chart.update("none");
+    });
+  };
+  document.addEventListener("studentpulse:themechange", syncChartTheme);
+  window.setTimeout(syncChartTheme, 0);
 
   const appShell = document.getElementById("appShell");
   const sidebar = document.getElementById("sidebar");

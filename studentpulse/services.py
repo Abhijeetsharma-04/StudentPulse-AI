@@ -262,6 +262,118 @@ def analyze_readiness(user_id):
     return {"role": role, "skills": analysis, "readiness": readiness}
 
 
+def career_advisor_response(user_id, question):
+    """Create deterministic career guidance from the signed-in student's saved data."""
+    profile = get_profile(user_id)
+    analysis = analyze_readiness(user_id)
+    goal = (profile["career_goal"] or "").strip()
+    gaps = [item for item in analysis["skills"] if item["status"] != "Strong"]
+    gaps.sort(key=lambda item: (item["priority"] != "High", item["score"], item["name"].casefold()))
+
+    mentioned_gap = next(
+        (item for item in gaps if _mentions_skill(question, item["name"])),
+        None,
+    )
+    focus = mentioned_gap or (gaps[0] if gaps else None)
+    role_label = goal or "your chosen career path"
+    gap_summary = (
+        ", ".join(
+            f"{item['name']} ({item['level_label']} → {item['target_label']})"
+            for item in gaps[:3]
+        )
+        if gaps
+        else "no remaining role-skill gaps are recorded"
+    )
+    if goal:
+        context = (
+            f"Your current target is **{role_label}** with **{analysis['readiness']}%** "
+            f"recorded readiness. "
+            f"{('Your highest-priority gaps are ' + gap_summary + '.') if gaps else 'Your saved role skills currently meet their targets.'}"
+        )
+    else:
+        context = (
+            "You have not selected a career goal, so role-specific readiness and skill gaps "
+            "are not available. Choose a goal to get role-matched guidance."
+        )
+    normalized = question.casefold()
+    has_resume_term = bool(re.search(r"\b(ats|cv)\b", normalized))
+
+    if any(term in normalized for term in ("resume", "résumé")) or has_resume_term:
+        projects = get_db().execute(
+            "SELECT COUNT(*) AS count FROM projects WHERE user_id=?", (user_id,)
+        ).fetchone()["count"]
+        credentials = get_db().execute(
+            "SELECT COUNT(*) AS count FROM certifications WHERE user_id=?", (user_id,)
+        ).fetchone()["count"]
+        education = f" List your {profile['degree']} education." if profile["degree"] else ""
+        evidence = (
+            f"You have {projects} saved project(s) and {credentials} certification(s); "
+            "prioritize the most relevant items and state your individual contribution."
+            if projects or credentials
+            else "Add a project with a concrete result so your resume shows evidence, not only skills."
+        )
+        guidance = (
+            f"**Resume guidance for {role_label}**\n\n{context}\n\n"
+            f"- Put your target role and strongest relevant skills near the top.{education}\n"
+            f"- {evidence}\n"
+            "- Use concise accomplishment bullets: action, tools used, and a measurable or verifiable result.\n"
+            "- Match wording to the role description honestly; do not list skills you have not practiced."
+        )
+    elif any(term in normalized for term in ("interview", "mock question", "technical question")):
+        focus_name = focus["name"] if focus else "a core skill for your target role"
+        guidance = (
+            f"**Interview preparation for {role_label}**\n\n{context}\n\n"
+            f"- Practice explaining one project decision involving **{focus_name}**; describe the problem, your approach, and trade-offs.\n"
+            f"- Sample question: “How would you apply {focus_name} to solve a practical problem, and how would you test your solution?”\n"
+            "- Structure experience answers with Situation, Task, Action, and Result, then rehearse them aloud.\n"
+            "- After each practice answer, note one strength and one specific improvement."
+        )
+    elif any(term in normalized for term in ("placement", "job search", "job application", "internship", "recruiter", "campus hiring")):
+        focus_name = focus["name"] if focus else "your strongest role skill"
+        guidance = (
+            f"**Placement preparation for {role_label}**\n\n{context}\n\n"
+            f"- Prioritize one focused practice session for **{focus_name}** and connect it to a project example.\n"
+            "- Keep a concise role-matched resume, a 60-second introduction, and links to work you can explain.\n"
+            "- Practice aptitude, communication, and technical questions; track applications and follow-up dates.\n"
+            "- Review each posting's requirements and apply only where your current evidence is relevant."
+        )
+    elif any(term in normalized for term in ("skill", "gap", "practice", "learn", "improve", "readiness", "study", "priority")):
+        if focus:
+            if focus["level"] == 0:
+                action = f"Start with the fundamentals of {focus['name']} and complete one guided exercise."
+            elif focus["level"] == 1:
+                action = f"Build a small feature with {focus['name']} and record what you learned."
+            else:
+                action = f"Practice advanced {focus['name']} scenarios, edge cases, and testing."
+            guidance = (
+                f"**Personalized skill guidance for {role_label}**\n\n{context}\n\n"
+                f"Start with **{focus['name']}**: {action} Then update your saved skill level after you have evidence of progress."
+            )
+        elif not goal:
+            guidance = (
+                "**Personalized skill guidance**\n\n"
+                "Choose a career goal in Career Goals to compare your saved skills with a specific role. "
+                "Until then, choose one skill you want to strengthen, practice it in a small project, and record your progress."
+            )
+        else:
+            guidance = (
+                f"**Personalized skill guidance for {role_label}**\n\n{context}\n\n"
+                "Your saved role skills meet their current targets. Maintain them with a small project, review, or interview practice."
+            )
+    else:
+        if focus:
+            next_step = f"Your next focused step is **{focus['name']}**: {_recommended_skill_activity(focus['name'], focus['level'])}"
+        else:
+            next_step = "Keep your role skills current with portfolio work and regular interview practice."
+        guidance = (
+            f"**Career guidance for {role_label}**\n\n{context}\n\n"
+            f"{next_step}\n\n"
+            "You can ask for skill suggestions, placement preparation, resume guidance, or interview practice."
+        )
+
+    return f"**Career Advisor · rules-based guidance**\n\n{guidance}"
+
+
 def skill_gap_graph_data(user_id, analysis=None):
     """Build interactive skill dependency graph nodes and edges from role requirements."""
     analysis = analysis or analyze_readiness(user_id)
@@ -1296,9 +1408,9 @@ def analytics_data(user_id, period="12w"):
     period_months = {"30d": 2, "12w": 3, "90d": 4, "6m": 6, "12m": 12}[period]
     month_start = shift_month(today.replace(day=1), -(period_months - 1))
     monthly_rows = db.execute(
-        "SELECT strftime('%Y-%m', taken_on) AS month, AVG(score) AS average, "
+        "SELECT SUBSTR(taken_on, 1, 7) AS month, AVG(score) AS average, "
         "COUNT(*) AS count FROM assessments WHERE user_id=? AND taken_on>=? AND taken_on<=? "
-        "GROUP BY strftime('%Y-%m', taken_on) ORDER BY month",
+        "GROUP BY SUBSTR(taken_on, 1, 7) ORDER BY month",
         (user_id, period_start.isoformat(), today.isoformat()),
     ).fetchall()
     monthly_values = {row["month"]: row for row in monthly_rows}
@@ -1318,9 +1430,9 @@ def analytics_data(user_id, period="12w"):
             }
         )
     monthly_category_rows = db.execute(
-        "SELECT strftime('%Y-%m', taken_on) AS month, category, AVG(score) AS average "
+        "SELECT SUBSTR(taken_on, 1, 7) AS month, category, AVG(score) AS average "
         "FROM assessments WHERE user_id=? AND taken_on>=? AND taken_on<=? "
-        "GROUP BY strftime('%Y-%m', taken_on), category ORDER BY category, month",
+        "GROUP BY SUBSTR(taken_on, 1, 7), category ORDER BY category, month",
         (user_id, period_start.isoformat(), today.isoformat()),
     ).fetchall()
     monthly_category_values = {
@@ -1460,12 +1572,28 @@ def analytics_data(user_id, period="12w"):
     return data
 
 
-def faculty_dashboard_data():
+def faculty_has_student_access(faculty_id, student_id):
+    db = get_db()
+    return db.execute(
+        "SELECT 1 FROM faculty_student_assignments a "
+        "JOIN users f ON f.id=a.faculty_id AND f.role='faculty' "
+        "JOIN users s ON s.id=a.student_id AND s.role='student' "
+        "WHERE a.faculty_id=? AND a.student_id=?",
+        (faculty_id, student_id),
+    ).fetchone() is not None
+
+
+def faculty_dashboard_data(faculty_id):
     """Aggregate class-wise student analytics and support queues for faculty accounts."""
     db = get_db()
     students_rows = db.execute(
         "SELECT u.id, u.name, u.email, u.created_at, p.college, p.degree, p.year_semester, p.career_goal, p.weekly_task_goal "
-        "FROM users u JOIN profiles p ON p.user_id=u.id WHERE u.role='student' ORDER BY u.name COLLATE NOCASE"
+        "FROM faculty_student_assignments a "
+        "JOIN users f ON f.id=a.faculty_id AND f.role='faculty' "
+        "JOIN users u ON u.id=a.student_id AND u.role='student' "
+        "JOIN profiles p ON p.user_id=u.id "
+        "WHERE a.faculty_id=? ORDER BY u.name COLLATE NOCASE",
+        (faculty_id,),
     ).fetchall()
 
     today = date.today()
@@ -1548,9 +1676,9 @@ def faculty_dashboard_data():
         )
 
     monthly_cohort = db.execute(
-        "SELECT strftime('%Y-%m', a.taken_on) AS month, AVG(a.score) AS avg_score, COUNT(*) AS count "
+        "SELECT SUBSTR(a.taken_on, 1, 7) AS month, AVG(a.score) AS avg_score, COUNT(*) AS count "
         "FROM assessments a JOIN users u ON u.id=a.user_id "
-        "WHERE u.role='student' GROUP BY month ORDER BY month DESC LIMIT 6"
+        "WHERE u.role='student' GROUP BY SUBSTR(a.taken_on, 1, 7) ORDER BY month DESC LIMIT 6"
     ).fetchall()
     assessment_trend_points = [
         {"month": r["month"], "avg_score": round(r["avg_score"]), "count": r["count"]}
@@ -1577,9 +1705,11 @@ def faculty_dashboard_data():
     }
 
 
-def faculty_student_detail(student_id):
+def faculty_student_detail(faculty_id, student_id):
     """Build complete individual student report for authorized faculty view."""
     db = get_db()
+    if not faculty_has_student_access(faculty_id, student_id):
+        return None
     user = db.execute("SELECT id, name, email, role FROM users WHERE id=? AND role='student'", (student_id,)).fetchone()
     if not user:
         return None
