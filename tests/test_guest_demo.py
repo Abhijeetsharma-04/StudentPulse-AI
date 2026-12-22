@@ -1,0 +1,161 @@
+import os
+import tempfile
+import unittest
+
+from studentpulse import create_app
+from studentpulse.db import get_db
+
+
+class GuestDemoModeTestCase(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database = os.path.join(self.temp_dir.name, "guest_test.sqlite3")
+        # Simulate Vercel production defaults: SEED_DEMO_DATA=False, strict security.
+        self.app = create_app(
+            {
+                "TESTING": True,
+                "APP_ENV": "production",
+                "SECRET_KEY": "p" * 48,
+                "DATABASE": self.database,
+                "SEED_DEMO_DATA": False,
+                "ALLOW_FACULTY_REGISTRATION": False,
+                "WTF_CSRF_ENABLED": False,
+                "SESSION_COOKIE_SECURE": False,
+            }
+        )
+        self.client = self.app.test_client()
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_homepage_opens_guest_dashboard_without_login_or_seed_data(self):
+        res = self.client.get("/")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(b"Guest Demo Mode", res.data)
+        self.assertIn(b"data-guest-mode=\"true\"", res.data)
+        self.assertIn(b"Aarav Sharma", res.data)
+        self.assertIn(b'href="/demo/skills"', res.data)
+        self.assertIn(b'href="/demo/faculty"', res.data)
+        self.assertNotIn(b"demo@studentpulse.ai", res.data)
+        self.assertNotIn(b"Demo1234!", res.data)
+        self.assertNotIn(b"Faculty1234!", res.data)
+
+    def test_all_guest_student_and_faculty_pages_and_apis_work(self):
+        pages = (
+            "/demo",
+            "/demo/dashboard",
+            "/demo/profile",
+            "/demo/career",
+            "/demo/skills",
+            "/demo/gap-analysis",
+            "/demo/projects",
+            "/demo/certifications",
+            "/demo/assessments",
+            "/demo/growth-plan",
+            "/demo/analytics",
+            "/demo/analytics?period=4w",
+            "/demo/analytics?period=all",
+            "/demo/career-advisor",
+            "/demo/mock-interview",
+            "/demo/faculty",
+            "/demo/faculty/students/1",
+            "/demo/faculty/students/2",
+            "/demo/faculty/students/3",
+            "/demo/architecture",
+            "/demo/api-docs",
+            "/landing",
+        )
+        for path in pages:
+            with self.subTest(guest_page=path):
+                res = self.client.get(path)
+                self.assertEqual(res.status_code, 200, f"{path} returned {res.status_code}")
+                self.assertIn(b"Guest Demo Mode", res.data) if path != "/landing" else None
+
+        # Unknown sample student ID returns 404
+        self.assertEqual(self.client.get("/demo/faculty/students/999").status_code, 404)
+
+        # Read-only guest sample API endpoints return valid JSON
+        for ep in (
+            "/demo/api/v1/readiness",
+            "/demo/api/v1/portfolio",
+            "/demo/api/v1/roadmap",
+            "/demo/api/v1/analytics",
+            "/demo/api/v1/digital-twin",
+        ):
+            with self.subTest(guest_api=ep):
+                res = self.client.get(ep)
+                self.assertEqual(res.status_code, 200)
+                self.assertTrue(res.get_json()["guest_demo"])
+
+        # What-If simulator is rendered with sample data
+        analytics_html = self.client.get("/demo/analytics").data
+        self.assertIn(b'id="simulatedGauge"', analytics_html)
+        self.assertIn(b"data-sim-skill", analytics_html)
+
+        # Gap analysis inspector JS links & faculty showcase export links stay inside /demo/*
+        gap_html = self.client.get("/demo/gap-analysis").data
+        self.assertIn(b'"/demo/projects"', gap_html)
+        self.assertIn(b'"/demo/certifications"', gap_html)
+        self.assertIn(b'"/demo/skills"', gap_html)
+        faculty_html = self.client.get("/demo/faculty").data
+        self.assertNotIn(b'href="/faculty/export/cohort.csv"', faculty_html)
+        student_report_html = self.client.get("/demo/faculty/students/1").data
+        self.assertNotIn(b"/export.csv", student_report_html)
+
+    def test_guest_mode_blocks_writes_and_never_touches_real_database(self):
+        # Insert a real private user to confirm guest mode never leaks or modifies it.
+        with self.app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT INTO users(name, email, password_hash, role, email_verified) "
+                "VALUES (?, ?, ?, 'student', 1)",
+                ("Private Real Student", "private@college.test", "scrypt:dummy"),
+            )
+            db.commit()
+
+        # Confirm guest pages never reveal private user data
+        for path in ("/", "/demo/dashboard", "/demo/faculty", "/demo/faculty/students/1", "/demo/api/v1/readiness"):
+            res = self.client.get(path)
+            self.assertNotIn(b"Private Real Student", res.data)
+            self.assertNotIn(b"private@college.test", res.data)
+
+        # Confirm all guest page routes reject mutating HTTP methods (405)
+        for path in ("/demo/skills", "/demo/projects", "/demo/certifications", "/demo/assessments", "/demo/growth-plan", "/demo/faculty"):
+            for method in ("POST", "PUT", "PATCH", "DELETE"):
+                with self.subTest(path=path, method=method):
+                    res = self.client.open(path, method=method)
+                    self.assertEqual(res.status_code, 405)
+
+        # Stateless Career Advisor chat works without writing to the real database
+        res = self.client.post(
+            "/demo/api/chat",
+            json={"messages": [{"role": "user", "content": "What skill should I learn next?"}]},
+        )
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertTrue(payload.get("answer"))
+        self.assertTrue(payload.get("read_only"))
+
+        with self.app.app_context():
+            db = get_db()
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM ai_messages").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM skills").fetchone()[0], 0)
+
+    def test_private_routes_remain_protected_for_guests(self):
+        # Visiting guest demo must NOT authenticate the visitor for private routes.
+        self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.get("/demo/faculty").status_code, 200)
+
+        for path in ("/dashboard", "/profile", "/skills", "/assessments", "/growth-plan", "/analytics", "/settings", "/faculty", "/faculty/students/1"):
+            res = self.client.get(path)
+            self.assertEqual(res.status_code, 302)
+            self.assertIn("/login", res.headers["Location"])
+
+        for api_path in ("/api/v1/readiness", "/api/v1/portfolio", "/api/v1/roadmap", "/api/v1/analytics", "/api/v1/digital-twin"):
+            res = self.client.get(api_path)
+            self.assertEqual(res.status_code, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()

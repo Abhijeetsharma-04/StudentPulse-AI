@@ -99,7 +99,6 @@ def login_required(view):
         ).fetchone()
         if (
             not g.user
-            or not g.user["email_verified"]
             or session.get("session_version") != g.user["session_version"]
         ):
             session.clear()
@@ -145,7 +144,6 @@ def api_login_required(view):
         ).fetchone()
         if (
             not g.user
-            or not g.user["email_verified"]
             or session.get("session_version") != g.user["session_version"]
         ):
             session.clear()
@@ -253,13 +251,19 @@ def landing():
         ).fetchone()
         if (
             user
-            and user["email_verified"]
             and session.get("session_version") == user["session_version"]
         ):
             if user["role"] == "faculty":
                 return redirect(url_for("main.faculty_dashboard"))
             return redirect(url_for("main.dashboard"))
         session.clear()
+    from .guest_demo import render_guest_dashboard
+
+    return render_guest_dashboard()
+
+
+@main.route("/landing")
+def landing_marketing():
     return render_template("landing.html")
 
 
@@ -288,44 +292,19 @@ def register():
             error = "Faculty accounts must be provisioned by an administrator."
         elif db.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone():
             error = "An account with that email already exists."
-        elif not email_delivery_configured():
-            error = "Account registration is unavailable until email delivery is configured."
         if error:
             flash(error, "error")
         else:
             cursor = db.execute(
                 "INSERT INTO users(name, email, password_hash, role, email_verified) "
-                "VALUES (?, ?, ?, ?, 0)",
+                "VALUES (?, ?, ?, ?, 1)",
                 (name, email, generate_password_hash(password), role),
             )
             user_id = cursor.lastrowid
             db.execute("INSERT INTO profiles(user_id) VALUES (?)", (user_id,))
-            token = issue_account_token(
-                db,
-                user_id,
-                "email_verification",
-                timedelta(hours=current_app.config["EMAIL_VERIFICATION_TOKEN_HOURS"]),
-            )
             db.commit()
             log_activity(user_id, "Created a StudentPulse account.")
-            verification_url = account_action_url("/verify-email", token)
-            try:
-                send_account_email(
-                    email,
-                    "Verify your StudentPulse AI email",
-                    f"Hello {name},\n\nVerify your email address to activate your account:\n"
-                    f"{verification_url}\n\nThis link expires in "
-                    f"{current_app.config['EMAIL_VERIFICATION_TOKEN_HOURS']} hours.",
-                )
-            except (EmailDeliveryError, EmailNotConfiguredError):
-                current_app.logger.exception("Unable to send account verification email.")
-                flash(
-                    "Your account was created, but the verification email could not be sent. "
-                    "Use the resend link after email delivery is available.",
-                    "error",
-                )
-                return redirect(url_for("main.resend_verification"))
-            flash("Check your email for a link to verify your account.", "success")
+            flash("Account created. You can log in immediately.", "success")
             return redirect(url_for("main.login"))
     return render_template("auth.html", mode="register")
 
@@ -470,8 +449,6 @@ def login():
         user = get_db().execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
         if user is None or not check_password_hash(user["password_hash"], password):
             flash("Email or password is incorrect.", "error")
-        elif not user["email_verified"]:
-            flash("Verify your email address before logging in.", "error")
         else:
             session.clear()
             session["user_id"] = user["id"]

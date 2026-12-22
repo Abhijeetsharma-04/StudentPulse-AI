@@ -26,16 +26,17 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/premium.css') }}">
   {% block head %}{% endblock %}
 </head>
-<body class="{% if g.user %}workspace-body{% else %}public-body{% endif %}">
-  {% if g.user %}
+{% set shell_user = g.user or guest_user %}
+<body class="{% if shell_user %}workspace-body{% else %}public-body{% endif %}" {% if guest_mode %}data-guest-mode="true"{% endif %}>
+  {% if shell_user %}
   <div class="app-shell" id="appShell">
     <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
       <div class="sidebar-brand-row">
-        <a class="brand" href="{{ url_for('main.faculty_dashboard' if g.user.role == 'faculty' else 'main.dashboard') }}">
+        <a class="brand" href="{{ url_for('guest.demo_faculty' if (guest_mode and shell_user.role == 'faculty') else ('guest.demo_dashboard' if guest_mode else ('main.faculty_dashboard' if shell_user.role == 'faculty' else 'main.dashboard'))) }}">
           <span class="brand-mark" aria-hidden="true">S</span>
           <span class="brand-copy">
             <span>student<span class="brand-accent">pulse</span></span>
-            <small>{% if g.user.role == 'faculty' %}FACULTY COMMAND{% else %}CAREER INTELLIGENCE{% endif %}</small>
+            <small>{% if shell_user.role == 'faculty' %}FACULTY COMMAND{% elif guest_mode %}GUEST DEMO MODE{% else %}CAREER INTELLIGENCE{% endif %}</small>
           </span>
         </a>
         <button class="sidebar-collapse" id="sidebarCollapse" type="button" aria-label="Collapse sidebar" aria-pressed="false" title="Collapse sidebar">
@@ -44,35 +45,43 @@
       </div>
 
       <nav class="side-nav">
-        {% if g.user.role == 'faculty' %}
+        {% if shell_user.role == 'faculty' %}
           <div class="nav-group">
             <div class="nav-label">FACULTY COMMAND</div>
-            <a class="nav-link {% if request.endpoint in ['main.faculty_dashboard', 'main.faculty_student_report'] %}active{% endif %}" href="{{ url_for('main.faculty_dashboard') }}" title="Cohort Overview">
+            <a class="nav-link {% if request.endpoint in ['main.faculty_dashboard', 'main.faculty_student_report', 'guest.demo_faculty', 'guest.demo_faculty_student'] %}active{% endif %}" href="{{ url_for('guest.demo_faculty' if guest_mode else 'main.faculty_dashboard') }}" title="Cohort Overview">
               <span class="nav-icon">{{ icon('faculty', 17) }}</span><span class="nav-text">Cohort Overview</span>
             </a>
-            <a class="nav-link" href="{{ url_for('main.faculty_export_cohort') }}" title="Export Cohort CSV">
-              <span class="nav-icon">{{ icon('download', 17) }}</span><span class="nav-text">Export Cohort CSV</span>
-            </a>
+            {% if guest_mode %}
+              <a class="nav-link" href="{{ url_for('guest.demo_dashboard') }}" title="Student Demo">
+                <span class="nav-icon">{{ icon('overview', 17) }}</span><span class="nav-text">Switch to Student Demo</span>
+              </a>
+            {% else %}
+              <a class="nav-link" href="{{ url_for('main.faculty_export_cohort') }}" title="Export Cohort CSV">
+                <span class="nav-icon">{{ icon('download', 17) }}</span><span class="nav-text">Export Cohort CSV</span>
+              </a>
+            {% endif %}
           </div>
           <div class="nav-group">
             <div class="nav-label">DEVELOPER TOOLS</div>
-            <a class="nav-link {% if request.endpoint == 'main.api_docs' %}active{% endif %}" href="{{ url_for('main.api_docs') }}" title="API Explorer">
+            <a class="nav-link {% if request.endpoint in ['main.api_docs', 'guest.demo_api_docs'] %}active{% endif %}" href="{{ url_for('guest.demo_api_docs' if guest_mode else 'main.api_docs') }}" title="API Explorer">
               <span class="nav-icon">{{ icon('api', 17) }}</span><span class="nav-text">API Explorer</span>
             </a>
-            <a class="nav-link {% if request.endpoint == 'main.architecture' %}active{% endif %}" href="{{ url_for('main.architecture') }}" title="System Architecture">
+            <a class="nav-link {% if request.endpoint in ['main.architecture', 'guest.demo_architecture'] %}active{% endif %}" href="{{ url_for('guest.demo_architecture' if guest_mode else 'main.architecture') }}" title="System Architecture">
               <span class="nav-icon">{{ icon('architecture', 17) }}</span><span class="nav-text">System Architecture</span>
             </a>
+            {% if not guest_mode %}
             <a class="nav-link {% if request.endpoint == 'main.settings' %}active{% endif %}" href="{{ url_for('main.settings') }}" title="Settings">
               <span class="nav-icon">{{ icon('settings', 17) }}</span><span class="nav-text">Settings</span>
             </a>
+            {% endif %}
           </div>
         {% else %}
           <div class="nav-group">
             <div class="nav-label">WORKSPACE</div>
-            <a class="nav-link {% if request.endpoint == 'main.dashboard' %}active{% endif %}" href="{{ url_for('main.dashboard') }}" title="Overview">
+            <a class="nav-link {% if request.endpoint in ['main.dashboard', 'main.landing', 'guest.demo_dashboard'] %}active{% endif %}" href="{{ url_for('guest.demo_dashboard' if guest_mode else 'main.dashboard') }}" title="Overview">
               <span class="nav-icon">{{ icon('overview', 17) }}</span><span class="nav-text">Overview</span>
             </a>
-            <a class="nav-link {% if request.endpoint == 'main.profile' %}active{% endif %}" href="{{ url_for('main.profile') }}" title="My Profile">
+            <a class="nav-link {% if request.endpoint in ['main.profile', 'guest.demo_profile'] %}active{% endif %}" href="{{ url_for('guest.demo_profile' if guest_mode else 'main.profile') }}" title="My Profile">
               <span class="nav-icon">{{ icon('profile', 17) }}</span><span class="nav-text">My Profile</span>
             </a>
           </div>
@@ -86,7 +95,7 @@
               ('growth_plan', 'Growth Plan', 'plan'),
             ] %}
             {% for endpoint, label, ic in career_links %}
-              <a class="nav-link {% if request.endpoint == 'main.' ~ endpoint %}active{% endif %}" href="{{ url_for('main.' ~ endpoint) }}" title="{{ label }}">
+              <a class="nav-link {% if request.endpoint in ['main.' ~ endpoint, 'guest.demo_' ~ endpoint] %}active{% endif %}" href="{{ url_for(('guest.demo_' if guest_mode else 'main.') ~ endpoint) }}" title="{{ label }}">
                 <span class="nav-icon">{{ icon(ic, 17) }}</span><span class="nav-text">{{ label }}</span>
               </a>
             {% endfor %}
@@ -94,55 +103,66 @@
 
           <div class="nav-group">
             <div class="nav-label">INTELLIGENCE</div>
-            <a class="nav-link {% if request.endpoint == 'main.career_advisor' %}active{% endif %}" href="{{ url_for('main.career_advisor') }}" title="Career Advisor">
+            <a class="nav-link {% if request.endpoint in ['main.career_advisor', 'guest.demo_career_advisor'] %}active{% endif %}" href="{{ url_for('guest.demo_career_advisor' if guest_mode else 'main.career_advisor') }}" title="Career Advisor">
               <span class="nav-icon">{{ icon('coach', 17) }}</span><span class="nav-text">Career Advisor</span>
             </a>
-            <a class="nav-link {% if request.endpoint == 'main.analytics' %}active{% endif %}" href="{{ url_for('main.analytics') }}" title="Progress Intelligence">
+            <a class="nav-link {% if request.endpoint in ['main.analytics', 'guest.demo_analytics'] %}active{% endif %}" href="{{ url_for('guest.demo_analytics' if guest_mode else 'main.analytics') }}" title="Progress Intelligence">
               <span class="nav-icon">{{ icon('analytics', 17) }}</span><span class="nav-text">Progress Intelligence</span>
             </a>
-            <a class="nav-link {% if request.endpoint == 'main.mock_interview' %}active{% endif %}" href="{{ url_for('main.mock_interview') }}" title="Mock Interview Studio">
+            <a class="nav-link {% if request.endpoint in ['main.mock_interview', 'guest.demo_mock_interview'] %}active{% endif %}" href="{{ url_for('guest.demo_mock_interview' if guest_mode else 'main.mock_interview') }}" title="Mock Interview Studio">
               <span class="nav-icon">{{ icon('sparkles', 17) }}</span><span class="nav-text">Mock Interview Studio</span>
             </a>
           </div>
 
           <div class="nav-group">
             <div class="nav-label">PORTFOLIO</div>
-            <a class="nav-link {% if request.endpoint == 'main.projects' %}active{% endif %}" href="{{ url_for('main.projects') }}" title="Projects">
+            <a class="nav-link {% if request.endpoint in ['main.projects', 'guest.demo_projects'] %}active{% endif %}" href="{{ url_for('guest.demo_projects' if guest_mode else 'main.projects') }}" title="Projects">
               <span class="nav-icon">{{ icon('projects', 17) }}</span><span class="nav-text">Projects</span>
             </a>
-            <a class="nav-link {% if request.endpoint == 'main.certifications' %}active{% endif %}" href="{{ url_for('main.certifications') }}" title="Certifications">
+            <a class="nav-link {% if request.endpoint in ['main.certifications', 'guest.demo_certifications'] %}active{% endif %}" href="{{ url_for('guest.demo_certifications' if guest_mode else 'main.certifications') }}" title="Certifications">
               <span class="nav-icon">{{ icon('certifications', 17) }}</span><span class="nav-text">Certifications</span>
             </a>
           </div>
 
           <div class="nav-group">
             <div class="nav-label">ASSESSMENT</div>
-            <a class="nav-link {% if request.endpoint in ['main.assessments', 'main.delete_assessment'] %}active{% endif %}" href="{{ url_for('main.assessments') }}" title="Assessments">
+            <a class="nav-link {% if request.endpoint in ['main.assessments', 'main.delete_assessment', 'guest.demo_assessments'] %}active{% endif %}" href="{{ url_for('guest.demo_assessments' if guest_mode else 'main.assessments') }}" title="Assessments">
               <span class="nav-icon">{{ icon('assessments', 17) }}</span><span class="nav-text">Assessments</span>
             </a>
           </div>
 
+          {% if guest_mode %}
+          <div class="nav-group">
+            <div class="nav-label">SHOWCASE</div>
+            <a class="nav-link" href="{{ url_for('guest.demo_faculty') }}" title="Faculty Showcase">
+              <span class="nav-icon">{{ icon('faculty', 17) }}</span><span class="nav-text">Faculty Showcase</span>
+            </a>
+          </div>
+          {% endif %}
+
           <div class="nav-group nav-group-secondary">
             <div class="nav-label">DEVELOPER TOOLS</div>
-            <a class="nav-link {% if request.endpoint == 'main.api_docs' %}active{% endif %}" href="{{ url_for('main.api_docs') }}" title="API Explorer">
+            <a class="nav-link {% if request.endpoint in ['main.api_docs', 'guest.demo_api_docs'] %}active{% endif %}" href="{{ url_for('guest.demo_api_docs' if guest_mode else 'main.api_docs') }}" title="API Explorer">
               <span class="nav-icon">{{ icon('api', 17) }}</span><span class="nav-text">API Explorer</span>
             </a>
-            <a class="nav-link {% if request.endpoint == 'main.architecture' %}active{% endif %}" href="{{ url_for('main.architecture') }}" title="System Architecture">
+            <a class="nav-link {% if request.endpoint in ['main.architecture', 'guest.demo_architecture'] %}active{% endif %}" href="{{ url_for('guest.demo_architecture' if guest_mode else 'main.architecture') }}" title="System Architecture">
               <span class="nav-icon">{{ icon('architecture', 17) }}</span><span class="nav-text">Architecture</span>
             </a>
+            {% if not guest_mode %}
             <a class="nav-link {% if request.endpoint == 'main.settings' %}active{% endif %}" href="{{ url_for('main.settings') }}" title="Settings">
               <span class="nav-icon">{{ icon('settings', 17) }}</span><span class="nav-text">Settings</span>
             </a>
+            {% endif %}
           </div>
         {% endif %}
       </nav>
 
       <div class="sidebar-bottom">
-        <a class="mini-profile" href="{{ url_for('main.faculty_dashboard' if g.user.role == 'faculty' else 'main.profile') }}">
-          <span class="avatar">{{ g.user.name[:1]|upper }}</span>
+        <a class="mini-profile" href="{{ url_for('guest.demo_faculty' if (guest_mode and shell_user.role == 'faculty') else ('guest.demo_profile' if guest_mode else ('main.faculty_dashboard' if shell_user.role == 'faculty' else 'main.profile'))) }}">
+          <span class="avatar">{{ shell_user.name[:1]|upper }}</span>
           <div class="mini-profile-copy">
-            <strong>{{ g.user.name.split(' (')[0] }}</strong>
-            <small>{% if g.user.role == 'faculty' %}Faculty Advisor{% else %}Student Account{% endif %}</small>
+            <strong>{{ shell_user.name.split(' (')[0] }}</strong>
+            <small>{% if guest_mode %}Read-only Guest Demo{% elif shell_user.role == 'faculty' %}Faculty Advisor{% else %}Student Account{% endif %}</small>
           </div>
         </a>
       </div>
@@ -151,13 +171,26 @@
     <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="Close navigation"></button>
 
     <main class="main-area">
+      {% if guest_mode %}
+      <div class="guest-demo-bar" role="region" aria-label="Guest Demo Mode notice">
+        <div class="guest-demo-bar-copy">
+          <span class="guest-demo-badge">Guest Demo Mode</span>
+          <span>Read-only fictional sample data. Changes are disabled for public visitors.</span>
+        </div>
+        <div class="guest-demo-bar-actions">
+          <a class="guest-demo-link {% if shell_user.role != 'faculty' %}is-active{% endif %}" href="{{ url_for('guest.demo_dashboard') }}">Student Demo</a>
+          <a class="guest-demo-link {% if shell_user.role == 'faculty' %}is-active{% endif %}" href="{{ url_for('guest.demo_faculty') }}">Faculty Showcase</a>
+          <a class="guest-demo-login" href="{{ url_for('main.login') }}">Log in</a>
+        </div>
+      </div>
+      {% endif %}
       <header class="topbar">
         <div class="topbar-left">
           <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
             {{ icon('menu', 19) }}
           </button>
           <nav class="breadcrumb" aria-label="Breadcrumb">
-            <a href="{{ url_for('main.faculty_dashboard' if g.user.role == 'faculty' else 'main.dashboard') }}">StudentPulse</a>
+            <a href="{{ url_for('guest.demo_faculty' if (guest_mode and shell_user.role == 'faculty') else ('guest.demo_dashboard' if guest_mode else ('main.faculty_dashboard' if shell_user.role == 'faculty' else 'main.dashboard'))) }}">StudentPulse</a>
             <span class="breadcrumb-sep" aria-hidden="true">/</span>
             <span class="breadcrumb-current">{% block breadcrumb %}Overview{% endblock %}</span>
           </nav>
@@ -173,12 +206,13 @@
             <kbd>Ctrl K</kbd>
           </button>
 
-          {% if g.user.role != 'faculty' %}
-          <a class="button button-small button-ai topbar-quick-cta" href="{{ url_for('main.career_advisor') }}">
+          {% if shell_user.role != 'faculty' %}
+          <a class="button button-small button-ai topbar-quick-cta" href="{{ url_for('guest.demo_career_advisor' if guest_mode else 'main.career_advisor') }}">
             {{ icon('sparkles', 14) }}
             <span>Career Advisor</span>
           </a>
 
+          {% if not guest_mode %}
           <details class="topbar-popover notification-popover">
             <summary class="topbar-icon-button" aria-label="Notifications and deadlines" title="Upcoming deadlines">
               {{ icon('bell', 16) }}
@@ -215,22 +249,26 @@
             </div>
           </details>
           {% endif %}
+          {% endif %}
 
+          {% if guest_mode %}
+            <a class="button button-small button-primary" href="{{ url_for('main.login') }}">Log in</a>
+          {% else %}
           <details class="topbar-popover account-popover">
             <summary class="account-trigger" aria-label="Open account menu">
-              <span class="avatar">{{ g.user.name[:1]|upper }}</span>
-              <span class="account-trigger-name">{{ g.user.name.split(' (')[0] }}</span>
+              <span class="avatar">{{ shell_user.name[:1]|upper }}</span>
+              <span class="account-trigger-name">{{ shell_user.name.split(' (')[0] }}</span>
               <span class="account-chevron">{{ icon('chevron-down', 14) }}</span>
             </summary>
             <div class="popover-panel account-panel">
               <div class="account-card">
-                <span class="avatar">{{ g.user.name[:1]|upper }}</span>
+                <span class="avatar">{{ shell_user.name[:1]|upper }}</span>
                 <span>
-                  <strong>{{ g.user.name.split(' (')[0] }}</strong>
-                  <small>{{ g.user.email }}</small>
+                  <strong>{{ shell_user.name.split(' (')[0] }}</strong>
+                  <small>{{ shell_user.email }}</small>
                 </span>
               </div>
-              {% if g.user.role != 'faculty' %}
+              {% if shell_user.role != 'faculty' %}
                 <a href="{{ url_for('main.profile') }}">My Profile</a>
                 <a href="{{ url_for('main.analytics') }}">Progress Intelligence</a>
               {% else %}
@@ -243,6 +281,7 @@
               </form>
             </div>
           </details>
+          {% endif %}
         </div>
       </header>
 
@@ -279,7 +318,7 @@
     {% block public_content %}{% endblock %}
   {% endif %}
 
-  {% if g.user %}
+  {% if shell_user %}
   <dialog class="workspace-dialog search-dialog" id="globalSearchDialog" aria-labelledby="globalSearchTitle">
     <div class="dialog-header">
       <div>
@@ -294,35 +333,33 @@
       <kbd>ESC</kbd>
     </label>
     <nav class="search-results" id="globalSearchResults" aria-label="Workspace pages">
-      {% if g.user.role == 'faculty' %}
+      {% if shell_user.role == 'faculty' %}
         {% set search_links = [
-          ('faculty_dashboard', 'Faculty Command Center'),
-          ('faculty_export_cohort', 'Export Cohort CSV'),
-          ('architecture', 'System Architecture'),
-          ('api_docs', 'API Explorer'),
-          ('settings', 'Account Settings')
+          ('guest.demo_faculty' if guest_mode else 'main.faculty_dashboard', 'Faculty Command Center'),
+          ('guest.demo_dashboard' if guest_mode else 'main.faculty_export_cohort', 'Student Demo' if guest_mode else 'Export Cohort CSV'),
+          ('guest.demo_architecture' if guest_mode else 'main.architecture', 'System Architecture'),
+          ('guest.demo_api_docs' if guest_mode else 'main.api_docs', 'API Explorer')
         ] %}
       {% else %}
         {% set search_links = [
-          ('dashboard', 'Overview — Career Command Center'),
-          ('profile', 'My Profile — Professional Identity'),
-          ('career', 'Career Goals Explorer'),
-          ('skills', 'Skills Intelligence'),
-          ('gap_analysis', 'Skill Gap Analysis'),
-          ('growth_plan', 'Growth Plan & Learning Calendar'),
-          ('career_advisor', 'Career Advisor'),
-          ('analytics', 'Progress Intelligence Center'),
-          ('mock_interview', 'AI Mock Interview Studio'),
-          ('projects', 'Projects Portfolio'),
-          ('certifications', 'Certifications Gallery'),
-          ('assessments', 'Assessments Log'),
-          ('api_docs', 'API Explorer'),
-          ('architecture', 'System Architecture'),
-          ('settings', 'Account Settings')
+          ('guest.demo_dashboard' if guest_mode else 'main.dashboard', 'Overview — Career Command Center'),
+          ('guest.demo_profile' if guest_mode else 'main.profile', 'My Profile — Professional Identity'),
+          ('guest.demo_career' if guest_mode else 'main.career', 'Career Goals Explorer'),
+          ('guest.demo_skills' if guest_mode else 'main.skills', 'Skills Intelligence'),
+          ('guest.demo_gap_analysis' if guest_mode else 'main.gap_analysis', 'Skill Gap Analysis'),
+          ('guest.demo_growth_plan' if guest_mode else 'main.growth_plan', 'Growth Plan & Learning Calendar'),
+          ('guest.demo_career_advisor' if guest_mode else 'main.career_advisor', 'Career Advisor'),
+          ('guest.demo_analytics' if guest_mode else 'main.analytics', 'Progress Intelligence Center'),
+          ('guest.demo_mock_interview' if guest_mode else 'main.mock_interview', 'AI Mock Interview Studio'),
+          ('guest.demo_projects' if guest_mode else 'main.projects', 'Projects Portfolio'),
+          ('guest.demo_certifications' if guest_mode else 'main.certifications', 'Certifications Gallery'),
+          ('guest.demo_assessments' if guest_mode else 'main.assessments', 'Assessments Log'),
+          ('guest.demo_faculty' if guest_mode else 'main.api_docs', 'Faculty Showcase' if guest_mode else 'API Explorer'),
+          ('guest.demo_architecture' if guest_mode else 'main.architecture', 'System Architecture')
         ] %}
       {% endif %}
       {% for endpoint, label in search_links %}
-        <a href="{{ url_for('main.' ~ endpoint) }}" data-search-item data-search-label="{{ label|lower }}">
+        <a href="{{ url_for(endpoint) }}" data-search-item data-search-label="{{ label|lower }}">
           <span>{{ label }}</span>
           <kbd>↵</kbd>
         </a>

@@ -222,7 +222,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const loader = showTypingIndicator();
 
     try {
-      const response = await fetch("/api/ai/chat", {
+      const chatEndpoint = form?.dataset.chatEndpoint || "/api/ai/chat";
+      const response = await fetch(chatEndpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

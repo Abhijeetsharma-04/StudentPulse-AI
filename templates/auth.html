@@ -36,7 +36,7 @@
       {% if mode == 'login' %}
         <label class="remember-option"><input type="checkbox" name="remember" value="1" checked> Keep me signed in on this device</label>
       {% endif %}
-      <button class="button button-primary button-full" type="submit">{{ 'Create account' if mode == 'register' else 'Log in' }} &rarr;</button>
+      <button class="button button-primary button-full" type="submit" data-loading-text="{{ 'Creating account…' if mode == 'register' else 'Signing in…' }}">{{ 'Create account' if mode == 'register' else 'Log in' }} &rarr;</button>
     </form>
 
     <div class="auth-switch">
@@ -46,11 +46,10 @@
     {% if mode == 'login' %}
       <div class="auth-switch">
         <a href="{{ url_for('main.forgot_password') }}">Forgot your password?</a>
-        <span aria-hidden="true">·</span>
-        <a href="{{ url_for('main.resend_verification') }}">Resend verification email</a>
       </div>
-    {% else %}
-      <p class="muted" style="font-size:13px;margin:12px 0 0;">You must verify your email address before signing in.</p>
+      <div class="auth-switch">
+        <a href="{{ url_for('guest.demo_dashboard') }}">Explore Public Guest Demo &rarr;</a>
+      </div>
     {% endif %}
 
     {% if mode == 'login' and config["SEED_DEMO_DATA"] %}

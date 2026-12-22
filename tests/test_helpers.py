@@ -33,10 +33,6 @@ def register_and_login(client, app, data, follow_redirects=True):
     registered = client.post("/register", data=data)
     if registered.status_code != 302:
         return registered
-    token = email_token(app, data["email"], "/verify-email")
-    verified = client.post("/verify-email", data={"token": token})
-    if verified.status_code != 302:
-        raise AssertionError("The test account email could not be verified.")
     return client.post(
         "/login",
         data={"email": data["email"], "password": data["password"]},

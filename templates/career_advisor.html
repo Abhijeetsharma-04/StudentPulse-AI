@@ -114,7 +114,7 @@
       <button type="button" class="button button-small button-secondary" id="aiRetryButton">Retry</button>
     </div>
 
-    <form class="ai-chat-form" id="aiChatForm">
+    <form class="ai-chat-form" id="aiChatForm" data-chat-endpoint="{{ chat_endpoint or '/api/ai/chat' }}">
       <input type="hidden" id="aiCsrfToken" value="{{ csrf_token() }}">
       <input type="hidden" id="aiSessionId" value="{{ active_session }}">
       <label for="aiChatInput">Ask Career Advisor</label>

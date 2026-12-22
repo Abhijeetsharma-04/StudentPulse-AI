@@ -67,7 +67,7 @@ document.addEventListener("DOMContentLoaded", () => {
       chart.options.color = text;
       if (chart.options.scales) {
         Object.values(chart.options.scales).forEach((scale) => {
-          scale.ticks.color = text;
+          if (scale.ticks) scale.ticks.color = text;
           if (scale.grid) scale.grid.color = grid;
           if (scale.border) scale.border.color = grid;
           if (scale.angleLines) scale.angleLines.color = grid;
@@ -215,6 +215,48 @@ document.addEventListener("DOMContentLoaded", () => {
     form.requestSubmit();
   });
 
+  // Read-only Public Guest Demo Mode: block workspace mutations with a friendly toast.
+  const isGuestMode = document.body?.dataset.guestMode === "true";
+  const showGuestToast = (message) => {
+    const region = document.getElementById("toastRegion");
+    if (!region) {
+      window.alert(message);
+      return;
+    }
+    const toast = document.createElement("div");
+    toast.className = "flash info";
+    toast.setAttribute("role", "status");
+    const span = document.createElement("span");
+    span.textContent = message;
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "Dismiss");
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", () => toast.remove());
+    toast.append(span, closeBtn);
+    region.append(toast);
+    window.setTimeout(() => {
+      toast.classList.add("flash-out");
+      window.setTimeout(() => toast.remove(), 220);
+    }, 4500);
+  };
+
+  if (isGuestMode) {
+    document.addEventListener(
+      "submit",
+      (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        const method = (form.getAttribute("method") || "get").toLowerCase();
+        if (method === "get" || form.id === "aiChatForm") return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        showGuestToast("Read-only Guest Demo Mode — sign in to save changes.");
+      },
+      true
+    );
+  }
+
   // Form submit spinner
   document.addEventListener("submit", (event) => {
     const form = event.target;
@@ -229,7 +271,18 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     submitter.dataset.originalContent = submitter.innerHTML;
-    submitter.innerHTML = '<span class="button-spinner" aria-hidden="true"></span><span>Saving…</span>';
+    const loadingText = submitter.dataset.loadingText || "Saving…";
+    submitter.innerHTML = `<span class="button-spinner" aria-hidden="true"></span><span>${loadingText}</span>`;
+  });
+
+  // Restore submit buttons if user returns via browser back/forward cache
+  window.addEventListener("pageshow", () => {
+    document.querySelectorAll('button[type="submit"][data-original-content]').forEach((btn) => {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      btn.innerHTML = btn.dataset.originalContent;
+      delete btn.dataset.originalContent;
+    });
   });
 
   document.querySelectorAll("form[data-auto-submit] select").forEach((select) => {

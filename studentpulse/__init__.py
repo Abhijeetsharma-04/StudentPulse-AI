@@ -14,6 +14,7 @@ from werkzeug.security import generate_password_hash
 
 from .db import close_db, get_db, init_db, purge_expired_ai_messages, seed_demo
 from .extensions import limiter
+from .guest_demo import guest
 from .routes import main
 
 
@@ -165,6 +166,7 @@ def create_app(test_config=None):
 
     CSRFProtect(app)
     app.register_blueprint(main)
+    app.register_blueprint(guest)
     app.teardown_appcontext(close_db)
 
     @app.after_request

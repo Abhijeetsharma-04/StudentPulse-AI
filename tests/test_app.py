@@ -68,22 +68,12 @@ class StudentPulseTestCase(unittest.TestCase):
         self.assertNotIn(b"Demo1234!", response.data)
 
     def test_registration_login_and_logout(self):
+        self.app.config["EMAIL_SENDER"] = None
         created = self.client.post(
             "/register",
             data={"name": "Test Student", "email": "student@example.test", "password": "strong-pass-1"},
         )
         self.assertEqual(created.status_code, 302)
-        unverified_login = self.client.post(
-            "/login",
-            data={"email": "student@example.test", "password": "strong-pass-1"},
-            follow_redirects=True,
-        )
-        self.assertIn(b"Verify your email address", unverified_login.data)
-        token = email_token(self.app, "student@example.test", "/verify-email")
-        self.assertEqual(
-            self.client.post("/verify-email", data={"token": token}).status_code,
-            302,
-        )
         response = self.client.post(
             "/login",
             data={"email": "student@example.test", "password": "strong-pass-1"},
@@ -93,26 +83,59 @@ class StudentPulseTestCase(unittest.TestCase):
         response = self.client.post("/logout", follow_redirects=True)
         self.assertIn(b"Log in", response.data)
 
-    def test_registration_requires_configured_email_delivery(self):
+    def test_existing_unverified_user_can_login_and_access_workspace(self):
+        from werkzeug.security import generate_password_hash
+
+        with self.app.app_context():
+            from studentpulse.db import get_db
+
+            db = get_db()
+            cursor = db.execute(
+                "INSERT INTO users(name, email, password_hash, role, email_verified) "
+                "VALUES (?, ?, ?, 'student', 0)",
+                ("Legacy Unverified", "legacy-unverified@example.test", generate_password_hash("strong-pass-1")),
+            )
+            db.execute("INSERT INTO profiles(user_id) VALUES (?)", (cursor.lastrowid,))
+            db.commit()
+        login_res = self.client.post(
+            "/login",
+            data={"email": "legacy-unverified@example.test", "password": "strong-pass-1"},
+            follow_redirects=False,
+        )
+        self.assertEqual(login_res.status_code, 302)
+        self.assertEqual(login_res.headers["Location"], "/dashboard")
+        dash = self.client.get("/dashboard")
+        self.assertEqual(dash.status_code, 200)
+        self.assertIn(b"Legacy Unverified", dash.data)
+
+    def test_registration_works_without_configured_email_delivery(self):
         self.app.config["EMAIL_SENDER"] = None
         response = self.client.post(
             "/register",
             data={
-                "name": "Unconfigured Mail Student",
+                "name": "No Mail Student",
                 "email": "no-mail@example.test",
                 "password": "strong-pass-1",
             },
+            follow_redirects=False,
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b"email delivery is configured", response.data)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers["Location"])
         with self.app.app_context():
             from studentpulse.db import get_db
 
-            self.assertIsNone(
-                get_db().execute(
-                    "SELECT id FROM users WHERE email='no-mail@example.test'"
-                ).fetchone()
-            )
+            user = get_db().execute(
+                "SELECT id, email_verified FROM users WHERE email='no-mail@example.test'"
+            ).fetchone()
+            self.assertIsNotNone(user)
+            self.assertEqual(user["email_verified"], 1)
+        login_res = self.client.post(
+            "/login",
+            data={"email": "no-mail@example.test", "password": "strong-pass-1"},
+            follow_redirects=False,
+        )
+        self.assertEqual(login_res.status_code, 302)
+        self.assertEqual(login_res.headers["Location"], "/dashboard")
 
     def test_account_lifecycle_forms_are_public_and_not_cached(self):
         for path in (
@@ -128,26 +151,25 @@ class StudentPulseTestCase(unittest.TestCase):
                 self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
 
     def test_verification_tokens_expire_and_cannot_be_reused(self):
-        self.client.post(
-            "/register",
-            data={
-                "name": "Verification Student",
-                "email": "verify@example.test",
-                "password": "strong-pass-1",
-            },
-        )
-        expired_token = email_token(
-            self.app, "verify@example.test", "/verify-email"
-        )
-        token_hash = hashlib.sha256(expired_token.encode("utf-8")).hexdigest()
+        from studentpulse.account_security import issue_account_token
+        from werkzeug.security import generate_password_hash
+
         with self.app.app_context():
             from studentpulse.db import get_db
 
             db = get_db()
+            cursor = db.execute(
+                "INSERT INTO users(name, email, password_hash, role, email_verified) "
+                "VALUES (?, ?, ?, 'student', 0)",
+                ("Verification Student", "verify@example.test", generate_password_hash("strong-pass-1")),
+            )
+            uid = cursor.lastrowid
+            db.execute("INSERT INTO profiles(user_id) VALUES (?)", (uid,))
+            expired_token = issue_account_token(db, uid, "email_verification", timedelta(hours=24))
             db.execute(
                 "UPDATE account_tokens SET expires_at='2000-01-01T00:00:00+00:00' "
                 "WHERE token_hash=?",
-                (token_hash,),
+                (hashlib.sha256(expired_token.encode("utf-8")).hexdigest(),),
             )
             db.commit()
         expired = self.client.post(
