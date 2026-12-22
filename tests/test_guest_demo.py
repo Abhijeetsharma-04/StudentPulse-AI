@@ -31,7 +31,8 @@ class GuestDemoModeTestCase(unittest.TestCase):
     def test_homepage_opens_guest_dashboard_without_login_or_seed_data(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
-        self.assertIn(b"Guest Demo Mode", res.data)
+        self.assertNotIn(b"guest-demo-bar", res.data)
+        self.assertIn(b"Read-only Guest Demo", res.data)
         self.assertIn(b"data-guest-mode=\"true\"", res.data)
         self.assertIn(b"Aarav Sharma", res.data)
         self.assertIn(b'href="/demo/skills"', res.data)
@@ -69,7 +70,8 @@ class GuestDemoModeTestCase(unittest.TestCase):
             with self.subTest(guest_page=path):
                 res = self.client.get(path)
                 self.assertEqual(res.status_code, 200, f"{path} returned {res.status_code}")
-                self.assertIn(b"Guest Demo Mode", res.data) if path != "/landing" else None
+                self.assertNotIn(b"guest-demo-bar", res.data)
+                self.assertIn(b"Read-only Guest Demo", res.data) if path != "/landing" else None
 
         # Unknown sample student ID returns 404
         self.assertEqual(self.client.get("/demo/faculty/students/999").status_code, 404)

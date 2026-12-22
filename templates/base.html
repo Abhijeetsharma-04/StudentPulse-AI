@@ -173,19 +173,6 @@
     <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="Close navigation"></button>
 
     <main class="main-area">
-      {% if guest_mode %}
-      <div class="guest-demo-bar" role="region" aria-label="Guest Demo Mode notice">
-        <div class="guest-demo-bar-copy">
-          <span class="guest-demo-badge">Guest Demo Mode</span>
-          <span>Read-only fictional sample data. Changes are disabled for public visitors.</span>
-        </div>
-        <div class="guest-demo-bar-actions">
-          <a class="guest-demo-link {% if shell_user.role != 'faculty' %}is-active{% endif %}" href="{{ url_for('guest.demo_dashboard') }}">Student Demo</a>
-          <a class="guest-demo-link {% if shell_user.role == 'faculty' %}is-active{% endif %}" href="{{ url_for('guest.demo_faculty') }}">Faculty Showcase</a>
-          <a class="guest-demo-login" href="{{ url_for('main.login') }}">Log in</a>
-        </div>
-      </div>
-      {% endif %}
       <header class="topbar">
         <div class="topbar-left">
           <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
