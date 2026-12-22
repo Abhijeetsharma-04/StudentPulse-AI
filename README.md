@@ -4,6 +4,8 @@ A Flask career-readiness platform that uses SQLite for local development and sup
 
 **GitHub repository:** <https://github.com/Arjun-kashyap982/StudentPulseAI>
 
+**Live application:** <https://studentpulse-ai-gamma.vercel.app/>
+
 ## AI Fundamentals Project Submission
 
 **Project title:** StudentPulse AI
