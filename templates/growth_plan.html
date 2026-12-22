@@ -15,14 +15,16 @@
       <input type="hidden" name="action" value="adapt">
       <button class="button button-secondary" type="submit">Auto-adapt plan from performance</button>
     </form>
-    <a class="button button-ai" href="#aiRoadmapGenerator">{{ icon('sparkles', 15) }} Generate AI roadmap</a>
+    {% if ai_configured %}
+      <a class="button button-ai" href="#aiRoadmapGenerator">{{ icon('sparkles', 15) }} Generate AI roadmap</a>
+    {% endif %}
   </div>
 </section>
 <section class="card" id="aiRoadmapGenerator" style="margin-bottom:22px;">
   <div class="card-top">
     <div>
       <span class="eyebrow">OPTIONAL PROVIDER-GENERATED ROADMAP</span>
-      <h2>Generate a tailored task set</h2>
+      <h2>{{ 'Generate a tailored task set' if ai_configured else 'AI roadmap generator unavailable' }}</h2>
     </div>
   </div>
   <p class="muted" style="font-size:13.5px;margin:8px 0 14px;">The configured AI provider can propose 3–5 sequenced tasks for your {{ profile['career_goal'] or 'target role' }}. Review the suggestions before adding them to your plan.</p>

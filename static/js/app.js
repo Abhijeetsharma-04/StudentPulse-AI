@@ -25,24 +25,36 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Animated numeric counters, reduced automatically for motion-sensitive users.
+  // Animated numeric counters; keep server-rendered target visible if reduced-motion or tab is hidden.
   document.querySelectorAll("[data-counter]").forEach((counter) => {
     const target = Number(counter.dataset.counter);
     if (!Number.isFinite(target) || target < 0) return;
     const suffix = counter.dataset.counterSuffix || "%";
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const renderFinal = () => {
       counter.innerHTML = `${target}<small>${suffix}</small>`;
+    };
+    if (
+      target === 0 ||
+      document.hidden ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      renderFinal();
       return;
     }
-    const duration = 700;
+    const duration = 600;
     const startedAt = performance.now();
     const tick = (now) => {
       const progress = Math.min((now - startedAt) / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
       counter.innerHTML = `${Math.round(target * eased)}<small>${suffix}</small>`;
-      if (progress < 1) requestAnimationFrame(tick);
+      if (progress < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        renderFinal();
+      }
     };
     requestAnimationFrame(tick);
+    window.setTimeout(renderFinal, duration + 150);
   });
 
   document.querySelectorAll("[data-progress-bar]").forEach((progressBar) => {

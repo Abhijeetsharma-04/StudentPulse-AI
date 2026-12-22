@@ -76,11 +76,17 @@ The configured SQLite or PostgreSQL database stores account name and email, a We
 
 Career Advisor conversation history is retained until a student clears a thread, deletes their account, or an administrator configures and runs the opt-in cleanup described above. No automatic purge runs at startup. Career Advisor messages are not sent to an external AI provider. Other student records are retained until the student deletes their account or an operator handles them under the deployment's retention policy. Email and optional AI-provider services are external processors when configured; review their policies and contract terms before sending real student data.
 
+### Public Guest Demo Mode
+
+Opening `/` (or `/demo`) without logging in takes visitors directly to a **read-only Public Guest Demo Mode** backed by an isolated in-memory SQLite database (`PRAGMA query_only = ON`) with strictly fictional sample data (`@studentpulse.invalid`). Visitors can explore the student dashboard, skills, skill-gap analysis, projects, certifications, assessments, growth plan, analytics, What-If simulator, rules-based Career Advisor, API Explorer, and the **Faculty Showcase** (`/demo/faculty`). No login, registration, or `SEED_DEMO_DATA=1` is required. All guest page routes are `GET`-only (`POST`/`PUT`/`PATCH`/`DELETE` return `405`), guest Career Advisor chat is stateless with zero database writes, and private student/faculty accounts and routes remain fully protected.
+
+The original marketing landing page remains available at `/landing`.
+
 ### Email verification and password recovery
 
-New self-service accounts must verify ownership of their email before they can log in. Password recovery uses one-time links that expire after one hour. The app stores only SHA-256 token hashes and does not print verification or reset links to logs. Existing accounts are kept usable as verified during schema migration.
+Mandatory email verification is disabled so newly registered users can log in immediately without SMTP configuration, and existing unverified accounts (`email_verified=0`) can also log in. Password hashing (Werkzeug), `session_version` invalidation on password change/reset, CSRF protection, rate limiting, and role-based access control remain fully enforced.
 
-Configure outbound SMTP and the public application URL in private environment variables before allowing registration:
+Password recovery (`/forgot-password`, `/reset-password`) uses one-time SHA-256-hashed tokens that expire after one hour and requires outbound SMTP configuration when sending reset emails:
 
 ```text
 MAIL_SERVER=<SMTP hostname>
@@ -93,7 +99,7 @@ MAIL_USE_SSL=0
 PUBLIC_BASE_URL=https://your-public-hostname
 ```
 
-In production, use HTTPS for `PUBLIC_BASE_URL` and TLS or SSL for SMTP. Registration is blocked with a setup message if email delivery is not configured. If mail delivery fails after an account is created, that account remains unverified and can request another verification message once email service is available. Tests use an in-process mail capture and never send real email.
+In production, use HTTPS for `PUBLIC_BASE_URL` and TLS or SSL for SMTP. Without SMTP, registration and login still work normally; password recovery simply displays a neutral info message. Tests use an in-process mail capture and never send real email.
 
 ### Development demo data
 
@@ -101,7 +107,8 @@ When `SEED_DEMO_DATA` is enabled, the login page provides demo-fill buttons for 
 
 ## Features
 
-- Email-verified registration, login/logout, hashed one-time password recovery, Werkzeug password hashing, and account-scoped data.
+- Immediate registration and login (no mandatory email verification or SMTP required), logout, optional SMTP hashed one-time password recovery, Werkzeug password hashing, and account-scoped data.
+- Public read-only Guest Demo Mode (`/`, `/demo/*`, `/demo/faculty`) backed by an isolated in-memory sample database with no access to real user records.
 - Password changes and resets invalidate existing sessions. Account deletion requires the current password and an explicit `DELETE` confirmation, then removes associated records.
 - Student profile (including programming languages), career-goal selection, role requirements, and proficiency/evidence management.
 - Skills CRUD, including edit and delete.

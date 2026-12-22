@@ -147,6 +147,35 @@ class GuestDemoModeTestCase(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM ai_messages").fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM skills").fetchone()[0], 0)
 
+    def test_guest_readiness_and_ai_labels_are_consistent_across_pages(self):
+        import re
+
+        api_readiness = self.client.get("/demo/api/v1/readiness").get_json()["readiness"]
+        home_html = self.client.get("/").get_data(as_text=True)
+        # Dashboard must server-render the real readiness score, never hardcoded 0%.
+        match = re.search(rf'data-counter="{api_readiness}">(\d+)<small>%</small>', home_html)
+        self.assertIsNotNone(match, "Dashboard readiness counter did not match API readiness")
+        self.assertEqual(int(match.group(1)), api_readiness)
+
+        gap_html = self.client.get("/demo/gap-analysis").get_data(as_text=True)
+        self.assertIn(f"<strong>{api_readiness}%</strong>", gap_html)
+
+        analytics_html = self.client.get("/demo/analytics").get_data(as_text=True)
+        self.assertIn(f'id="simulatedReadiness">{api_readiness}%</strong>', analytics_html)
+        self.assertIn("unavailable without <code>AI_API_KEY</code>", analytics_html)
+
+        faculty_html = self.client.get("/demo/faculty").get_data(as_text=True)
+        self.assertIn(f"<strong>{api_readiness}%</strong>", faculty_html)
+
+        faculty_detail = self.client.get("/demo/faculty/students/1").get_data(as_text=True)
+        self.assertIn(f"{api_readiness}%", faculty_detail)
+
+        # Unconfigured AI roadmap CTA button must be hidden on Growth Plan.
+        growth_html = self.client.get("/demo/growth-plan").get_data(as_text=True)
+        self.assertNotIn("Generate AI roadmap", growth_html)
+        self.assertIn("AI roadmap generator unavailable", growth_html)
+        self.assertIn("AI insights unavailable", home_html)
+
     def test_private_routes_remain_protected_for_guests(self):
         # Visiting guest demo must NOT authenticate the visitor for private routes.
         self.assertEqual(self.client.get("/").status_code, 200)
