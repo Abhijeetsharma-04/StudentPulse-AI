@@ -2104,6 +2104,11 @@ input:disabled {
   }
 }
 
+body[data-guest-mode="true"] button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;

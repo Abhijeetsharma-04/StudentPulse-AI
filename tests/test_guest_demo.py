@@ -109,8 +109,15 @@ class GuestDemoModeTestCase(unittest.TestCase):
         student_report_html = self.client.get("/demo/faculty/students/1").data
         self.assertNotIn(b"/export.csv", student_report_html)
         self.assertNotIn(b"Export Student CSV", student_report_html)
-        # Mock Interview Studio is hidden from guest navigation and marked unavailable directly
-        self.assertNotIn(b'href="/demo/mock-interview"', self.client.get("/").data)
+        # Mock Interview Studio, API Explorer, and Architecture are hidden from guest navigation
+        home_data = self.client.get("/").data
+        self.assertNotIn(b'href="/demo/mock-interview"', home_data)
+        self.assertNotIn(b'href="/demo/api-docs"', home_data)
+        self.assertNotIn(b'href="/demo/architecture"', home_data)
+        self.assertNotIn(b"API Explorer", home_data)
+        self.assertNotIn(b"System Architecture", home_data)
+        self.assertNotIn(b'href="/demo/api-docs"', faculty_html)
+        self.assertNotIn(b'href="/demo/architecture"', faculty_html)
         self.assertIn(b"Currently unavailable in Guest Demo Mode", self.client.get("/demo/mock-interview").data)
 
     def test_guest_mode_blocks_writes_and_never_touches_real_database(self):
