@@ -9,6 +9,10 @@ from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from unittest.mock import MagicMock, patch
 
+from limits.storage import MemoryStorage, RedisStorage
+from redis.connection import SSLConnection
+from redis.exceptions import ConnectionError as RedisConnectionError
+
 from studentpulse import create_app
 from studentpulse.ai import (
     AIProviderTimeoutError,
@@ -16,6 +20,7 @@ from studentpulse.ai import (
     AIServiceError,
     request_completion,
 )
+from studentpulse.extensions import limiter
 from studentpulse.services import analyze_readiness
 from test_helpers import capture_test_email, email_token, register_and_login
 
@@ -656,15 +661,121 @@ class StudentPulseTestCase(unittest.TestCase):
             "Too many requests. Please wait before trying again.",
         )
 
-    def test_production_requires_redis_rate_limit_storage(self):
+    def test_production_defaults_to_memory_rate_limit_storage(self):
+        database = os.path.join(self.temp_dir.name, "production-memory.sqlite3")
         environment = {
             "APP_ENV": "production",
             "SECRET_KEY": "p" * 64,
             "RATELIMIT_STORAGE_URI": "",
+            "DATABASE_URL": "",
+            "DATABASE_PATH": database,
+            "VERCEL": "",
+            "SEED_DEMO_DATA": "0",
         }
         with patch.dict(os.environ, environment):
-            with self.assertRaisesRegex(RuntimeError, "RATELIMIT_STORAGE_URI"):
-                create_app()
+            with self.assertLogs("studentpulse", level="WARNING") as captured:
+                production_app = create_app(
+                    {
+                        "TESTING": True,
+                        "DATABASE": database,
+                        "WTF_CSRF_ENABLED": False,
+                        "SEED_DEMO_DATA": False,
+                    }
+                )
+
+        self.assertIn("per-instance memory:// rate limits", captured.output[0])
+        self.assertEqual(
+            production_app.config["RATELIMIT_STORAGE_URI"], "memory://"
+        )
+        self.assertFalse(
+            production_app.config["RATELIMIT_IN_MEMORY_FALLBACK_ENABLED"]
+        )
+        self.assertFalse(production_app.config["RATELIMIT_SWALLOW_ERRORS"])
+        with production_app.app_context():
+            self.assertIsInstance(limiter.storage, MemoryStorage)
+
+    def test_production_rejects_explicit_non_redis_storage_uri(self):
+        for storage_uri in ("memory://", "https://redis.example.test"):
+            with self.subTest(storage_uri=storage_uri):
+                environment = {
+                    "APP_ENV": "production",
+                    "SECRET_KEY": "p" * 64,
+                    "RATELIMIT_STORAGE_URI": storage_uri,
+                }
+                with patch.dict(os.environ, environment):
+                    with self.assertRaisesRegex(
+                        RuntimeError, "RATELIMIT_STORAGE_URI"
+                    ):
+                        create_app()
+
+    def test_production_uses_tls_redis_storage_from_environment(self):
+        storage_uri = "rediss://default:test-token@localhost:6379/0"
+        database = os.path.join(self.temp_dir.name, "production-redis.sqlite3")
+        environment = {
+            "APP_ENV": "production",
+            "SECRET_KEY": "p" * 64,
+            "RATELIMIT_STORAGE_URI": storage_uri,
+            "DATABASE_URL": "",
+            "DATABASE_PATH": database,
+            "VERCEL": "",
+            "SEED_DEMO_DATA": "0",
+        }
+        with patch.dict(os.environ, environment):
+            production_app = create_app(
+                {
+                    "TESTING": True,
+                    "DATABASE": database,
+                    "WTF_CSRF_ENABLED": False,
+                    "SEED_DEMO_DATA": False,
+                }
+            )
+
+        self.assertEqual(production_app.config["RATELIMIT_STORAGE_URI"], storage_uri)
+        self.assertFalse(
+            production_app.config["RATELIMIT_IN_MEMORY_FALLBACK_ENABLED"]
+        )
+        self.assertFalse(production_app.config["RATELIMIT_SWALLOW_ERRORS"])
+        with production_app.app_context():
+            self.assertIsInstance(limiter.storage, RedisStorage)
+            self.assertIs(
+                limiter.storage.storage.connection_pool.connection_class,
+                SSLConnection,
+            )
+
+    def test_production_redis_connection_failure_does_not_fall_back(self):
+        storage_uri = "rediss://default:test-token@localhost:6379/0"
+        database = os.path.join(self.temp_dir.name, "production-redis-failure.sqlite3")
+        environment = {
+            "APP_ENV": "production",
+            "SECRET_KEY": "p" * 64,
+            "RATELIMIT_STORAGE_URI": storage_uri,
+            "DATABASE_URL": "",
+            "DATABASE_PATH": database,
+            "VERCEL": "",
+            "SEED_DEMO_DATA": "0",
+        }
+        with patch.dict(os.environ, environment):
+            production_app = create_app(
+                {
+                    "TESTING": True,
+                    "DATABASE": database,
+                    "WTF_CSRF_ENABLED": False,
+                    "SEED_DEMO_DATA": False,
+                }
+            )
+
+        with production_app.app_context():
+            storage = limiter.storage
+        with patch.object(
+            storage,
+            "incr",
+            side_effect=RedisConnectionError("Redis unavailable"),
+        ):
+            with self.assertRaises(RedisConnectionError):
+                production_app.test_client().post(
+                    "/login",
+                    data={"email": "student@example.test", "password": "wrong"},
+                )
 
     def test_remember_me_session_survives_app_recreation(self):
         response = self.client.post(
@@ -941,6 +1052,7 @@ class StudentPulseTestCase(unittest.TestCase):
         environment = {
             "APP_ENV": "production",
             "SECRET_KEY": "p" * 64,
+            "RATELIMIT_STORAGE_URI": "",
             "DATABASE_PATH": production_database,
             "FLASK_DEBUG": "1",
             "SEED_DEMO_DATA": "",

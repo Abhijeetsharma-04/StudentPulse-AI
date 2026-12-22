@@ -53,15 +53,14 @@ def create_app(test_config=None):
             raise RuntimeError("SECRET_KEY must be at least 32 characters in production.")
 
     rate_limit_storage_uri = os.environ.get("RATELIMIT_STORAGE_URI", "").strip()
-    testing_config = bool(test_config and test_config.get("TESTING"))
     if app_environment == "production":
-        if not rate_limit_storage_uri and testing_config:
-            rate_limit_storage_uri = "memory://"
-        elif not rate_limit_storage_uri.startswith(("redis://", "rediss://")):
+        if rate_limit_storage_uri and not rate_limit_storage_uri.startswith(
+            ("redis://", "rediss://")
+        ):
             raise RuntimeError(
-                "Set RATELIMIT_STORAGE_URI to a Redis URL in production."
+                "RATELIMIT_STORAGE_URI must be a Redis URL when configured in production."
             )
-    elif not rate_limit_storage_uri:
+    if not rate_limit_storage_uri:
         rate_limit_storage_uri = "memory://"
 
     seed_demo_data = os.environ.get(
@@ -152,6 +151,15 @@ def create_app(test_config=None):
     )
     if test_config:
         app.config.update(test_config)
+    if (
+        app.config["APP_ENV"] == "production"
+        and app.config["RATELIMIT_STORAGE_URI"] == "memory://"
+    ):
+        app.logger.warning(
+            "RATELIMIT_STORAGE_URI is not configured; using per-instance memory:// "
+            "rate limits. Counters are temporary and not shared across serverless "
+            "instances, so this is not suitable for production-grade abuse protection."
+        )
     if not os.environ.get("VERCEL"):
         Path(app.instance_path).mkdir(parents=True, exist_ok=True)
 

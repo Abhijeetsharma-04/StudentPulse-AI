@@ -255,7 +255,6 @@ In **Vercel Project Settings → Environment Variables**, configure:
 
 ```text
 DATABASE_URL=<Neon pooled PostgreSQL connection URL>
-RATELIMIT_STORAGE_URI=<Redis URL, preferably rediss:// with TLS>
 APP_ENV=production
 SECRET_KEY=<at least 32 random characters>
 SEED_DEMO_DATA=0
@@ -264,6 +263,19 @@ FLASK_DEBUG=0
 ```
 
 Apply `DATABASE_URL` to Production and, if needed, Preview and Development environments. Redeploy after saving the variable.
+
+`RATELIMIT_STORAGE_URI` is optional. If it is unset, the app starts with Flask-Limiter's `memory://` backend and logs a warning. This keeps rate limiting enabled without an external Redis service, but the counters are temporary and local to each serverless instance. For shared, production-grade abuse protection, configure a Redis service as described below.
+
+### Optional: configure Upstash Redis for shared rate limits
+
+Flask-Limiter uses the Redis protocol, not Upstash's HTTP REST API:
+
+1. Create an Upstash Redis database and open its Redis/RESP connection details.
+2. Copy the TLS connection URL, which has the form `rediss://default:<password>@<host>:6379`. Use the URL supplied by Upstash; do not use `UPSTASH_REDIS_REST_URL` or `UPSTASH_REDIS_REST_TOKEN`.
+3. In Vercel **Project Settings → Environment Variables**, optionally add `RATELIMIT_STORAGE_URI` with that full URL. Apply it to Production and to Preview/Development environments where you deploy.
+4. Keep the value private, save it, and redeploy so new function instances receive it.
+
+The application accepts `rediss://` and uses TLS through the Redis extra provided by `Flask-Limiter[redis]`. If a Redis URL is configured but Redis is unavailable, the app does not silently switch to memory: rate-limited requests fail instead. Check the Upstash endpoint, credentials and network availability.
 
 ## Production deployment baseline
 
@@ -278,7 +290,6 @@ FLASK_DEBUG=0
 SEED_DEMO_DATA=0
 ALLOW_FACULTY_REGISTRATION=0
 DATABASE_URL=<Neon pooled PostgreSQL connection URL>
-RATELIMIT_STORAGE_URI=<Redis URL, preferably rediss:// with TLS>
 TRUSTED_HOSTS=<your public hostname>
 MAIL_SERVER=<SMTP hostname>
 MAIL_PORT=587
@@ -291,7 +302,7 @@ PUBLIC_BASE_URL=https://<your public hostname>
 AI_CHAT_RETENTION_DAYS=0
 ```
 
-Production startup refuses a missing or short secret and refuses to start without a Redis-backed `RATELIMIT_STORAGE_URI` (`redis://` or `rediss://`). Configure a managed Redis service reachable by every app instance; the in-memory development fallback is disabled in production, including when Redis is unavailable. Use TLS (`rediss://`) and keep credentials in private hosting environment variables. Rate-limit thresholds can be tuned with `RATE_LIMIT_*` environment variables; defaults and endpoint scopes are listed below.
+Production startup still requires a strong `SECRET_KEY`, but Redis is optional. If `RATELIMIT_STORAGE_URI` is absent, the app logs a warning and uses temporary, per-instance memory storage. Those counters are not shared between serverless instances and reset when an instance restarts, so this fallback is not suitable for production-grade abuse protection on Vercel. Configure a shared managed Redis service with a TLS (`rediss://`) URL for consistent limits across instances. If an explicitly configured Redis service fails, requests do not fall back to memory. Rate-limit thresholds can be tuned with `RATE_LIMIT_*` environment variables; defaults and endpoint scopes are listed below.
 
 The app forces debug off, disables sample/demo credentials, requires HTTPS cookies, and adds baseline security headers plus `/healthz` for a database readiness check. It also caps request bodies at 2 MiB. Do not enable sample-data seeding or public faculty registration for real student accounts. Create faculty users from a trusted deployment console using `flask --app app create-faculty`; it prompts for credentials without echoing the password.
 
@@ -301,7 +312,7 @@ Limits use Flask's `REMOTE_ADDR`; configure the hosting proxy to provide the act
 
 ### Application rate limits
 
-Limits are per client IP and use the shared Redis backend in production. Login counts failed attempts; registration counts all submissions. Password limits apply to password changes, AI limits apply to provider-backed endpoints, and the general API limit applies to account analytics/read endpoints.
+Limits are per client IP. They use shared Redis when `RATELIMIT_STORAGE_URI` is configured; otherwise they use temporary process-local memory, which is not shared between instances. Login counts failed attempts; registration counts all submissions. Password limits apply to password changes, AI limits apply to provider-backed endpoints, and the general API limit applies to account analytics/read endpoints.
 
 | Environment variable | Default | Scope |
 | --- | --- | --- |
@@ -314,7 +325,7 @@ Limits are per client IP and use the shared Redis backend in production. Login c
 | `RATE_LIMIT_AI_INTERVIEW` | `10 per hour` | Mock interview question generation and evaluation |
 | `RATE_LIMIT_EXPENSIVE_API` | `60 per minute` | Readiness, portfolio, roadmap, analytics, and digital-twin API reads |
 
-Development uses process-local memory storage if `RATELIMIT_STORAGE_URI` is unset. Do not use this fallback in a production or multi-worker deployment. Requests over the limit receive HTTP 429; API routes return a generic JSON message and browser routes show a retry message.
+When `RATELIMIT_STORAGE_URI` is unset, rate limits use process-local memory storage and are not shared across instances. This is convenient for development and allows Vercel to run without an external Redis service, but it is not production-grade abuse protection on multi-instance/serverless deployments. Requests over the limit receive HTTP 429; API routes return a generic JSON message and browser routes show a retry message.
 
 Faculty can access only students explicitly assigned by a trusted operator. After creating both accounts, grant or revoke access from the deployment console:
 
