@@ -28,18 +28,33 @@ class GuestDemoModeTestCase(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
-    def test_homepage_opens_guest_dashboard_without_login_or_seed_data(self):
+    def test_homepage_opens_welcome_entry_page_with_one_click_demo(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
-        self.assertNotIn(b"guest-demo-bar", res.data)
-        self.assertIn(b"Read-only Guest Demo", res.data)
-        self.assertIn(b"data-guest-mode=\"true\"", res.data)
-        self.assertIn(b"Aarav Sharma", res.data)
-        self.assertIn(b'href="/demo/skills"', res.data)
-        self.assertIn(b'href="/demo/faculty"', res.data)
+        self.assertIn(b"StudentPulse", res.data)
+        self.assertIn(b"Your Journey.", res.data)
+        self.assertIn(b"Your Skills.", res.data)
+        self.assertIn(b"Your Future.", res.data)
+        self.assertIn(b"Start Your Journey", res.data)
+        self.assertIn(b'href="/demo/dashboard"', res.data)
+        self.assertIn(b"welcome-hero.svg", res.data)
+        self.assertNotIn(b"<form", res.data)
+        self.assertNotIn(b"API Explorer", res.data)
+        self.assertNotIn(b"System Architecture", res.data)
         self.assertNotIn(b"demo@studentpulse.ai", res.data)
-        self.assertNotIn(b"Demo1234!", res.data)
-        self.assertNotIn(b"Faculty1234!", res.data)
+
+        # Clicking "Start Your Journey" opens the read-only guest dashboard directly without login
+        dash = self.client.get("/demo/dashboard")
+        self.assertEqual(dash.status_code, 200)
+        self.assertNotIn(b"guest-demo-bar", dash.data)
+        self.assertNotIn(b"demo-banner", dash.data)
+        self.assertIn(b"Read-only Guest Demo", dash.data)
+        self.assertIn(b'data-guest-mode="true"', dash.data)
+        self.assertIn(b"Aarav Sharma", dash.data)
+        self.assertIn(b'href="/demo/skills"', dash.data)
+        self.assertIn(b'href="/demo/faculty"', dash.data)
+        self.assertNotIn(b"Demo1234!", dash.data)
+        self.assertNotIn(b"Faculty1234!", dash.data)
 
     def test_all_guest_student_and_faculty_pages_and_apis_work(self):
         pages = (
@@ -110,7 +125,7 @@ class GuestDemoModeTestCase(unittest.TestCase):
         self.assertNotIn(b"/export.csv", student_report_html)
         self.assertNotIn(b"Export Student CSV", student_report_html)
         # Mock Interview Studio, API Explorer, and Architecture are hidden from guest navigation
-        home_data = self.client.get("/").data
+        home_data = self.client.get("/demo/dashboard").data
         self.assertNotIn(b'href="/demo/mock-interview"', home_data)
         self.assertNotIn(b'href="/demo/api-docs"', home_data)
         self.assertNotIn(b'href="/demo/architecture"', home_data)
@@ -164,7 +179,7 @@ class GuestDemoModeTestCase(unittest.TestCase):
         import re
 
         api_readiness = self.client.get("/demo/api/v1/readiness").get_json()["readiness"]
-        home_html = self.client.get("/").get_data(as_text=True)
+        home_html = self.client.get("/demo/dashboard").get_data(as_text=True)
         # Dashboard must server-render the real readiness score, never hardcoded 0%.
         match = re.search(rf'data-counter="{api_readiness}">(\d+)<small>%</small>', home_html)
         self.assertIsNotNone(match, "Dashboard readiness counter did not match API readiness")

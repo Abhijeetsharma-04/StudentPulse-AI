@@ -1,0 +1,398 @@
+:root {
+  --wp-navy: #0f172a;
+  --wp-slate: #475569;
+  --wp-muted: #64748b;
+  --wp-purple: #7c3aed;
+  --wp-purple-dark: #6d28d9;
+  --wp-indigo: #4f46e5;
+  --wp-lavender: #f5f3ff;
+  --wp-lavender-deep: #ede9fe;
+  --wp-border: rgba(124, 58, 237, 0.14);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--wp-navy);
+  background:
+    radial-gradient(900px 540px at 88% 12%, rgba(167, 139, 250, 0.24), transparent 62%),
+    radial-gradient(720px 460px at 10% 88%, rgba(196, 181, 253, 0.22), transparent 60%),
+    linear-gradient(135deg, #ffffff 0%, #faf8ff 48%, #f3efff 100%);
+  -webkit-font-smoothing: antialiased;
+}
+
+.welcome-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px 32px 36px;
+}
+
+/* Header */
+.welcome-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0 18px;
+}
+
+.welcome-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: var(--wp-navy);
+}
+
+.welcome-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 19px;
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--wp-purple) 0%, var(--wp-indigo) 100%);
+  box-shadow: 0 10px 24px rgba(124, 58, 237, 0.28);
+}
+
+.welcome-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.welcome-brand-name {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.welcome-brand-name span {
+  background: linear-gradient(135deg, var(--wp-purple), var(--wp-indigo));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.welcome-brand-sub {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--wp-muted);
+  margin-top: 3px;
+}
+
+.welcome-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.welcome-nav-ghost {
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--wp-navy);
+  text-decoration: none;
+  border: 1px solid var(--wp-border);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(8px);
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.welcome-nav-ghost:hover {
+  transform: translateY(-1px);
+  border-color: rgba(124, 58, 237, 0.36);
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(76, 29, 149, 0.08);
+}
+
+/* Main Hero */
+.welcome-hero {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  align-items: center;
+  gap: 48px;
+  padding: 28px 0 36px;
+}
+
+.welcome-copy {
+  animation: fadeUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.welcome-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--wp-border);
+  color: var(--wp-purple-dark);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.08);
+  margin-bottom: 22px;
+}
+
+.welcome-eyebrow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #8b5cf6, #4f46e5);
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.18);
+}
+
+.welcome-title {
+  margin: 0;
+  font-size: clamp(2.5rem, 5.1vw, 4.1rem);
+  line-height: 1.06;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--wp-navy);
+}
+
+.welcome-title-accent {
+  background: linear-gradient(120deg, #7c3aed 0%, #6366f1 55%, #a855f7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.welcome-desc {
+  margin: 22px 0 34px;
+  max-width: 510px;
+  font-size: clamp(1.03rem, 1.4vw, 1.18rem);
+  line-height: 1.65;
+  color: var(--wp-slate);
+}
+
+.welcome-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.welcome-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 30px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  text-decoration: none;
+  background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 55%, #4f46e5 100%);
+  box-shadow: 0 16px 34px rgba(109, 40, 217, 0.3);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+
+.welcome-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 22px 42px rgba(109, 40, 217, 0.38);
+}
+
+.welcome-cta-arrow {
+  display: inline-block;
+  transition: transform 0.22s ease;
+}
+
+.welcome-cta:hover .welcome-cta-arrow {
+  transform: translateX(4px);
+}
+
+.welcome-secondary {
+  display: inline-flex;
+  align-items: center;
+  padding: 15px 22px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--wp-purple-dark);
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(124, 58, 237, 0.22);
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.welcome-secondary:hover {
+  transform: translateY(-2px);
+  background: #ffffff;
+  border-color: rgba(124, 58, 237, 0.4);
+}
+
+.welcome-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 34px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(124, 58, 237, 0.12);
+}
+
+.welcome-highlight {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--wp-slate);
+}
+
+.welcome-highlight-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--wp-lavender-deep);
+  color: var(--wp-purple-dark);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* Illustration Stage */
+.welcome-visual {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  animation: fadeUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+.welcome-art {
+  width: 100%;
+  max-width: 580px;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 18px 34px rgba(76, 29, 149, 0.08));
+  animation: floatSoft 6s ease-in-out infinite;
+}
+
+/* Footer */
+.welcome-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(124, 58, 237, 0.1);
+  font-size: 13px;
+  color: var(--wp-muted);
+}
+
+.welcome-footer a {
+  color: var(--wp-purple-dark);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.welcome-footer a:hover {
+  text-decoration: underline;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes floatSoft {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@media (max-width: 960px) {
+  .welcome-hero {
+    grid-template-columns: 1fr;
+    text-align: center;
+    gap: 32px;
+    padding-top: 16px;
+  }
+
+  .welcome-desc {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .welcome-cta-row,
+  .welcome-highlights {
+    justify-content: center;
+  }
+
+  .welcome-art {
+    max-width: 470px;
+  }
+}
+
+@media (max-width: 560px) {
+  .welcome-shell {
+    padding: 16px 18px 28px;
+  }
+
+  .welcome-nav-links {
+    gap: 6px;
+  }
+
+  .welcome-nav-ghost {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .welcome-cta-row {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .welcome-cta,
+  .welcome-secondary {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .welcome-footer {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-copy,
+  .welcome-visual,
+  .welcome-art {
+    animation: none !important;
+  }
+  .welcome-cta,
+  .welcome-secondary,
+  .welcome-nav-ghost,
+  .welcome-cta-arrow {
+    transition: none !important;
+  }
+}

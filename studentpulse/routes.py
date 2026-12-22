@@ -257,9 +257,7 @@ def landing():
                 return redirect(url_for("main.faculty_dashboard"))
             return redirect(url_for("main.dashboard"))
         session.clear()
-    from .guest_demo import render_guest_dashboard
-
-    return render_guest_dashboard()
+    return render_template("welcome.html")
 
 
 @main.route("/landing")
