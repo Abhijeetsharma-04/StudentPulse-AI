@@ -10,7 +10,11 @@
   </div>
   <div class="heading-actions">
     <a class="button button-secondary" href="{{ url_for('main.faculty_dashboard') }}">&larr; Cohort overview</a>
-    <a class="button button-primary" href="{{ url_for('main.faculty_export_student', student_id=report.student.id) }}">Export Student CSV &darr;</a>
+    {% if guest_mode %}
+      <span class="badge badge-blue">Sample report (read-only)</span>
+    {% else %}
+      <a class="button button-primary" href="{{ url_for('main.faculty_export_student', student_id=report.student.id) }}">Export Student CSV &darr;</a>
+    {% endif %}
   </div>
 </section>
 

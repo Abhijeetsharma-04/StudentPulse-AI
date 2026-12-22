@@ -19,7 +19,7 @@
 </section>
 
 {% if not ai_configured %}
-<div class="ai-notice" role="status">AI is not configured yet. Add <code>AI_API_KEY</code> on the server to generate questions and evaluate answers.</div>
+<div class="ai-notice" role="status">{% if guest_mode %}Currently unavailable in Guest Demo Mode — AI question generation and evaluation require a server-side <code>AI_API_KEY</code>.{% else %}AI is not configured yet. Add <code>AI_API_KEY</code> on the server to generate questions and evaluate answers.{% endif %}</div>
 {% endif %}
 
 <div class="assessment-layout">

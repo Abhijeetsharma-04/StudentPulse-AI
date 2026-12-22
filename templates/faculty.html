@@ -10,7 +10,11 @@
     <p>Monitor cohort readiness, detect skill gaps across classes, prioritize students needing support, and export reports.</p>
   </div>
   <div class="heading-actions">
-    <a class="button button-primary" href="{{ url_for('main.faculty_export_cohort') }}">Download Cohort CSV &darr;</a>
+    {% if guest_mode %}
+      <span class="badge badge-blue">Sample showcase (read-only)</span>
+    {% else %}
+      <a class="button button-primary" href="{{ url_for('main.faculty_export_cohort') }}">Download Cohort CSV &darr;</a>
+    {% endif %}
   </div>
 </section>
 

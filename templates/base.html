@@ -109,9 +109,11 @@
             <a class="nav-link {% if request.endpoint in ['main.analytics', 'guest.demo_analytics'] %}active{% endif %}" href="{{ url_for('guest.demo_analytics' if guest_mode else 'main.analytics') }}" title="Progress Intelligence">
               <span class="nav-icon">{{ icon('analytics', 17) }}</span><span class="nav-text">Progress Intelligence</span>
             </a>
-            <a class="nav-link {% if request.endpoint in ['main.mock_interview', 'guest.demo_mock_interview'] %}active{% endif %}" href="{{ url_for('guest.demo_mock_interview' if guest_mode else 'main.mock_interview') }}" title="Mock Interview Studio">
+            {% if not guest_mode %}
+            <a class="nav-link {% if request.endpoint == 'main.mock_interview' %}active{% endif %}" href="{{ url_for('main.mock_interview') }}" title="Mock Interview Studio">
               <span class="nav-icon">{{ icon('sparkles', 17) }}</span><span class="nav-text">Mock Interview Studio</span>
             </a>
+            {% endif %}
           </div>
 
           <div class="nav-group">
@@ -350,7 +352,6 @@
           ('guest.demo_growth_plan' if guest_mode else 'main.growth_plan', 'Growth Plan & Learning Calendar'),
           ('guest.demo_career_advisor' if guest_mode else 'main.career_advisor', 'Career Advisor'),
           ('guest.demo_analytics' if guest_mode else 'main.analytics', 'Progress Intelligence Center'),
-          ('guest.demo_mock_interview' if guest_mode else 'main.mock_interview', 'AI Mock Interview Studio'),
           ('guest.demo_projects' if guest_mode else 'main.projects', 'Projects Portfolio'),
           ('guest.demo_certifications' if guest_mode else 'main.certifications', 'Certifications Gallery'),
           ('guest.demo_assessments' if guest_mode else 'main.assessments', 'Assessments Log'),
