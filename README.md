@@ -315,7 +315,7 @@ Production startup still requires a strong `SECRET_KEY`, but Redis is optional. 
 
 The app forces debug off, disables sample/demo credentials, requires HTTPS cookies, and adds baseline security headers plus `/healthz` for a database readiness check. It also caps request bodies at 2 MiB. Do not enable sample-data seeding or public faculty registration for real student accounts. Create faculty users from a trusted deployment console using `flask --app app create-faculty`; it prompts for credentials without echoing the password.
 
-SMTP must be explicitly configured for email verification and password recovery. A positive `AI_CHAT_RETENTION_DAYS` value does not schedule deletion itself: configure a trusted scheduler to invoke `flask --app app purge-ai-chat` at the chosen cadence. With the default value `0`, the command is a no-op and existing conversations remain stored until a user clears them or deletes their account. No startup or migration code purges chat.
+SMTP is optional and only needed for outbound password-recovery emails (`/forgot-password`); registration and login work without SMTP or mandatory email verification. A positive `AI_CHAT_RETENTION_DAYS` value does not schedule deletion itself: configure a trusted scheduler to invoke `flask --app app purge-ai-chat` at the chosen cadence. With the default value `0`, the command is a no-op and existing conversations remain stored until a user clears them or deletes their account. No startup or migration code purges chat.
 
 Limits use Flask's `REMOTE_ADDR`; configure the hosting proxy to provide the actual client address. Do not trust arbitrary client-supplied `X-Forwarded-For` values.
 

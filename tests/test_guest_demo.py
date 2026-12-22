@@ -94,6 +94,10 @@ class GuestDemoModeTestCase(unittest.TestCase):
         self.assertIn(b'id="simulatedGauge"', analytics_html)
         self.assertIn(b"data-sim-skill", analytics_html)
 
+        # Guest projects, certifications, and profile must not contain fake example.com links
+        for sample_page in ("/demo/projects", "/demo/certifications", "/demo/profile"):
+            self.assertNotIn(b"example.com", self.client.get(sample_page).data)
+
         # Gap analysis inspector JS links & faculty showcase export links stay inside /demo/*
         gap_html = self.client.get("/demo/gap-analysis").data
         self.assertIn(b'"/demo/projects"', gap_html)

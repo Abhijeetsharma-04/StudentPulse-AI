@@ -254,6 +254,14 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   if (isGuestMode) {
+    // Visually and functionally disable all mutation buttons (Add/Edit/Save/Delete) in Guest Mode.
+    document
+      .querySelectorAll('form:not([method="get"]):not(#aiChatForm) button[type="submit"], [data-modal-open]')
+      .forEach((btn) => {
+        btn.disabled = true;
+        btn.setAttribute("aria-disabled", "true");
+        btn.title = "Read-only Guest Demo Mode — sign in to save changes.";
+      });
     document.addEventListener(
       "submit",
       (event) => {
